@@ -70,6 +70,9 @@ pub fn open(config: WindowConfig) needs { Sys } fails { Error } {
     if std.os.target() is .MacOs { open_window(config)? } else { open_native(config)? }
 }
 
+/// Whether somebody opened this program from the desktop of Windows, and not in a terminal.
+pub fn from_desktop() -> bool needs { Sys } { if std.os.target() is .Windows { Kit.nw_alone() != 0 } else { false } }
+
 pub fn close() needs { Sys } { if std.os.target() is .MacOs { close_window() } else { Kit.nw_close() } }
 
 /// The next thing that happened, waiting up to `timeout_ns` for it (0 only looks). This is where

@@ -265,6 +265,8 @@ pub fn wake() needs { Waker } {
 pub fn now_ns() -> u64 needs { Waker } {
     if std.os.target() is .MacOs {
         Waker.uptime(CLOCK_UPTIME_RAW)
+    } else if std.os.target() is .Windows {
+        std.perf.now_ns()
     } else {
         let t = TimeSpec { seconds: 0, nanos: 0 }
         let _ = Waker.clock(1, mut t)

@@ -49,6 +49,10 @@ int32_t nw_copy(int32_t kind, const uint8_t* bytes, size_t len, int32_t first);
 uint64_t nw_paste(int32_t kind, uint64_t most);
 uint64_t nw_pick_folder(const char* title, const char* dir);
 uint64_t nw_local_time(uint8_t* out, size_t room);
+#ifdef _WIN32
+// Whether the console there is came with this program, as it does for one opened from the desktop.
+int32_t nw_alone(void);
+#endif
 
 // -- the queue --------------------------------------------------------------------------------
 

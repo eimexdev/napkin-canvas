@@ -8,7 +8,7 @@ Package {
         // The foreign functions used are listed in `sys.blood`, `gpu.blood` and `imageio.blood`.
         symbols: ["*"]
         linux: Link { c_sources: ["native/linux.c"], libs: ["dl", "pthread"] }
-        windows: Link { c_sources: ["native/windows.c"], libs: ["user32", "gdi32", "shell32", "ole32", "imm32", "dwmapi", "advapi32", "shcore"] }
+        windows: Link { c_sources: ["native/windows.c"], libs: ["user32", "gdi32", "shell32", "ole32", "imm32", "dwmapi", "advapi32", "shcore", "windowscodecs"] }
         macos: Link {
             frameworks: ["AppKit", "Metal", "QuartzCore", "Carbon", "ImageIO", "CoreGraphics", "CoreFoundation"]
         }

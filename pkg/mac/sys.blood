@@ -119,6 +119,8 @@ pub extern service Kit {
     fn nw_paste(kind: i32, most: u64) -> u64 = "nw_paste"
     fn nw_pick_folder(title: std.ffi.CStr, dir: std.ffi.CStr) -> u64 = "nw_pick_folder"
     fn nw_local_time(mut out: [u8]) -> u64 = "nw_local_time"
+    /// Windows only.
+    fn nw_alone() -> i32 = "nw_alone"
 
     // -- messages --
     // Named for what they answer (`send` nothing, `get` an object, `find` one or nil, `own` one to
