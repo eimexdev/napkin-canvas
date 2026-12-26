@@ -28,6 +28,7 @@ From the bottom up. A package may use only those above it in this table.
 | Package | What it owns |
 |---|---|
 | `model` | The board as data: cards, edges, areas, element pins, presence, claims, mentions, card codes (`1A`, `1B`), placement, camera and wire geometry, undo, the atomic `board.json` store and the list of boards in `~/.napkin`. No drawing and no foreign code |
+| `paths` | Where a path leads: `Fs.resolve`, and on Windows the names as they are on the disk, whatever letters or short names were asked for |
 | `src` | One HTML file as bytes: the map from every element, text run and `style` attribute to its byte span and line, the patches (text, style, nudge, resize, hide, delete) and the inline text editor |
 | `dom` | HTML5 tokenizer and tree builder, and the node arena |
 | `css` | Style sheets, selectors, the cascade, custom properties, `calc()`, colours, counters, media and container queries; computes one `Styles` per element |

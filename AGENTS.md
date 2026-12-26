@@ -45,6 +45,7 @@ Install the Blood toolchain named in `workspace.blood` (see [CONTRIBUTING.md](CO
 | Package | Owns | Start reading at |
 |---|---|---|
 | `model` | Board data, card codes (`1A`, `1B`), placement, mentions, claims, the boards list | `types.blood`, `boards.blood` |
+| `paths` | Where a path leads, with its links followed. On Windows each name comes back as it is on the disk | `paths.blood` |
 | `src` | Parsing a file into a source map, byte-span patches, the inline text editor | `source_map.blood`, `patch.blood` |
 | `dom`, `css`, `txt`, `layout`, `vg`, `paint` | The engine: HTML, styles, text, boxes, SVG, painting | `types.blood` and `api.blood` of each |
 | `breaks`, `fonts`, `fontfiles` | Where lines may break, which font a text gets, where the system keeps its fonts | `breaks/lines.blood`, `fonts/system.blood` |
@@ -103,6 +104,7 @@ The README is for people who do not know the project: keep it short and put refe
 | `tools/window_parity.py` | Drives the window through a session, and that of another build beside it |
 | `tools/tabs_window.py` | The tabs in a real window: keys, dragging, restarts, agents, memory, idle, pictures. Its head has the line that runs it on one of GitHub's Macs |
 | `tools/perf_images.py` | A board of 300 or 1,000 pictures in a real window, or in those of two builds: opening, frame times, memory, idle. Its head has the line that runs it on one of GitHub's Macs |
+| `tools/windows_app.py` | The commands, the server and the window on Windows, the window with real input. CI runs it. It takes the mouse and the keyboard |
 | `tools/zoom_sharp.py` | How soon a 24-megapixel photo is sharp after somebody zooms in to it, in a real window or in those of two builds. The windows stay behind the others |
 | `tools/quiet_window.py` | Whether test windows can stay behind the others on this Mac |
 | `tools/idle.py`, `scripts/probe_zoom.py` | What the program costs while nothing happens, and slow frames while zooming |
@@ -148,6 +150,7 @@ HOME=$S NAPKIN_HOME=$S/.napkin NAPKIN_QA_SOCK=$S/qa.sock target/release/napkin o
 
 `NAPKIN_QA_SOCK` turns on a local socket for testing (`pkg/app/qa.blood`). It answers only the user
 the app runs as. Each connection takes one JSON command and answers with the state of the screen after the next frame.
+On Windows the file it names says `PORT KEY`: connect to that port on `127.0.0.1` and send the key on a line of its own first.
 The commands are `state`, `redraw`, `move`, `click`, `double_click`, `drag`, `wheel`, `click_hud`
 (by control id), `element_rect`, `shortcut`, `editor_key`, `ime_commit`, `quit`, and on the home screen
 `open_folder`. `real_key` and `real_mouse` post AppKit events to the program itself, which then go the way of real ones. The `state` answer includes `window_id`, so a picture of the window is
@@ -167,6 +170,10 @@ socket are not a real mouse: say so when you report what you tested.
   glyphs, or none, on the next machine. Give it a small font of its own (`pkg/txt/testdata`).
 - **Files made for others to read.** `std.sys.Fs.write` makes files only their owner can read. For what a person or another program reads, use
   `std.sys.Fs.write_durable(path, bytes, .Stable)` or `write_atomic`.
+- **Paths have slashes, on Windows too.** What comes in from outside goes through `model.slashed`, and `paths.resolve` gives the one name of a file
+  (never `std.sys.Fs.resolve`). Join with `model.path_from`, ask `model.is_absolute`, not `starts_with("/")`, and take the folder with
+  `model.folder_of`: `std.path.parent("C:/a")` is `C:`, which is another place. A path that a page or a board names is opened only after
+  `model.may_open`: on Windows `//host/x` sends that host the person's name and password hash, and `con` waits for the keyboard.
 - **Names of source files.** `blood build` leaves out `*_test.blood`, `*_tests.blood`, `*_spec.blood` and `tests.blood`, though `blood check` reads
   them. Only tests belong there.
 - **`priv fn Type.method` is private to its file, `priv fn free_function` to its package.** Leave `priv` off a method that a sibling file calls.
