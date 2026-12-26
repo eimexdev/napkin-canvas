@@ -1,0 +1,56 @@
+/// Paths of both kinds of system, wherever the tests run.
+namespace model
+
+priv const WIN: std.path.PathFlavor = .Windows
+priv const UNIX: std.path.PathFlavor = .Posix
+
+test "a Windows path is written with slashes, and starts with its drive or share" {
+    assert slashed_on(WIN, "C:\\Users\\ann\\deck") == "C:/Users/ann/deck"
+    assert slashed_on(WIN, "\\\\?\\C:\\deck") == "C:/deck"
+    assert slashed_on(WIN, "\\\\?\\UNC\\nas\\work\\deck") == "//nas/work/deck"
+    assert slashed_on(UNIX, "/a\\b") == "/a\\b"
+    assert root_len_on(WIN, "C:/deck") == 3 && root_len_on(WIN, "//nas/work/deck") == 11 && root_len_on(WIN, "/deck") == 1
+    assert root_len_on(WIN, "C:deck") == 0 && root_len_on(WIN, "deck") == 0 && root_len_on(UNIX, "C:/deck") == 0
+}
+
+test "the folder of a file on a drive keeps the slash of the root" {
+    assert folder_of_on(WIN, "C:/a.html") == .Some("C:/") && folder_of_on(WIN, "C:/").is_none()
+    assert folder_of_on(WIN, "//nas/work/a.html") == .Some("//nas/work/") && folder_of_on(WIN, "//nas/work/").is_none()
+    assert folder_of_on(UNIX, "/a/b/") == .Some("/a") && folder_of_on(UNIX, "/a") == .Some("/") && folder_of_on(UNIX, "a").is_none()
+}
+
+test "a path is joined to the drive of its base" {
+    assert path_from_on(WIN, "C:/deck", "a.html") == "C:/deck/a.html" && path_from_on(WIN, "C:/", "a.html") == "C:/a.html"
+    assert path_from_on(WIN, "C:/deck", "D:/a.html") == "D:/a.html" && path_from_on(WIN, "C:/deck", "/a.html") == "C:/a.html"
+    assert path_from_on(WIN, "//nas/work/deck", "/a.html") == "//nas/work/a.html"
+    assert path_from_on(UNIX, "/deck", "/a.html") == "/a.html" && path_from_on(UNIX, "/", "a") == "/a"
+}
+
+test "`..` does not leave a drive" {
+    assert normalized_on(WIN, "C:/deck/../../../x") == "C:/x" && normalized_on(WIN, "C:/..") == "C:/"
+    assert normalized_on(WIN, "//nas/work/../../x") == "//nas/work/x"
+    assert normalized_on(UNIX, "/a/./b/../c/") == "/a/c" && normalized_on(UNIX, "../a/..") == ".."
+}
+
+test "a file URL names a drive or a share" {
+    assert path_in_url_on(WIN, "", "/C:/my deck/a.html") == .Some("C:/my deck/a.html")
+    assert path_in_url_on(WIN, "nas", "/work/a.html") == .Some("//nas/work/a.html")
+    assert path_in_url_on(WIN, "", "/etc/passwd").is_none()
+    assert path_in_url_on(UNIX, "localhost", "/a.html") == .Some("/a.html") && path_in_url_on(UNIX, "nas", "/a.html").is_none()
+}
+
+test "a page may not have the program ask another machine for a file" {
+    for path in ["\\\\evil\\x\\a.png", "//evil/x/a.png", "\\\\.\\pipe\\x", "//?/C:/a", "//nas/other/a.png", "//nas"] {
+        assert is_far_on(WIN, path, "C:/deck") && is_far_on(WIN, path, "//nas/work/deck")
+    }
+    assert !is_far_on(WIN, "//NAS/work/a.png", "//nas/work/deck") && !is_far_on(WIN, "D:/a.png", "C:/deck")
+    assert !is_far_on(UNIX, "//evil/x/a.png", "/deck")
+}
+
+test "one file has one name on Windows" {
+    for path in ["a.html:x", "a.html::$$DATA", "a.html.", "a.html ", "con", "deck/NUL.txt", "C:/deck/com1", "lpt¹.html", "C:a.html", "a?.html", "conin$$", "aux .png"] {
+        assert !has_plain_names_on(WIN, path)
+        assert has_plain_names_on(UNIX, path)
+    }
+    for path in ["C:/deck/../a.html", "./a.html", "console.html", "com10.html", "Übersicht 日本.html", "//nas/work/a b.html"] { assert has_plain_names_on(WIN, path) }
+}

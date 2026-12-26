@@ -440,7 +440,7 @@ fn Screens.follow_up(mut s: Screens) needs { AppServices } {
 /// Opens what the system handed over: dropped on the Dock icon, or `Open With`.
 fn Screens.open_from_system(mut s: Screens, paths: [str]) needs { AppServices } {
     for path in paths {
-        s.home.open_folder(if is_file(path) { std.path.parent(path) ?? path.clone() } else { path.clone() })
+        s.home.open_folder(if is_file(path) { model.folder_of(path) ?? path.clone() } else { path.clone() })
         if s.home.request.take() is .Some(.Open(record)) { s.open_board(record, .None) } else if s.home.toast.take() is .Some(why) { s.tell(why.text) }
     }
 }

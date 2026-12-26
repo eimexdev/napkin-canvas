@@ -113,7 +113,7 @@ fn AppState.open(config: ServerConfig, worker: DocWorkers, stop: web.Stop) -> Ap
         worker: worker.share(),
         guard: move guard,
         workspace,
-        home: std.sys.Env.var("HOME") ?? "",
+        home: model.home_dir() ?? "",
         watching: move watching,
         stop: stop.share(),
         closed: web.Stop.new(),

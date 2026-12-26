@@ -3,6 +3,7 @@ namespace app
 
 /// The last component of `path`; `None` for the root and the empty path.
 priv fn file_name(path: str) -> Option<str> {
+    if path.len() == model.root_len(path) { return .None }
     let last = try { std.path.file_name_in(std.path.host_flavor(), path)? } catch { NotFound { .. } => return .None }
     if last.is_empty() || last == "/" || last == "." || last == ".." { .None } else { .Some(last) }
 }
@@ -18,4 +19,4 @@ priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
 }
 
 /// `path` with its links resolved, or as it is when nothing is there.
-priv fn canonical(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.resolve(path) catch { _ => path.clone() } }
+priv fn canonical(path: str) -> str needs { std.sys.Fs } { paths.resolve(path) catch { _ => path.clone() } }

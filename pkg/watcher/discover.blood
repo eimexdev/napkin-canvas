@@ -1095,11 +1095,12 @@ priv fn resolve_local_ref(base: str, reference: str) -> Option<str> {
     if raw.is_empty() || raw.starts_with("#") || raw.starts_with("//") { return .None }
     let is_file_url: bool = matches_ignore_case_at(raw, 0, "file:")
     let rest: str = raw.clone()
+    let host: str = ""
     if is_file_url {
         rest = cut(raw, 5, raw.len())
         if rest.starts_with("//") {
-            // Drop an optional host (`file://localhost/x`).
             let after: str = cut(rest, 2, rest.len())
+            host = cut(after, 0, find_byte(after, 0, '/') ?? after.len())
             rest = match find_byte(after, 0, '/') {
                 .Some(slash) => cut(after, slash, after.len()),
                 .None => "",
@@ -1112,12 +1113,12 @@ priv fn resolve_local_ref(base: str, reference: str) -> Option<str> {
     while end < rest.len() && rest.byte(end) != '?' && rest.byte(end) != '#' { end += 1 }
     if end == 0 { return .None }
     let decoded: str = percent_decode(cut(rest, 0, end))
-    if is_file_url || is_absolute_path(decoded) {
-        .Some(normalize_path(decoded))
-    } else {
-        .Some(normalize_path(join_path(base, decoded)))
-    }
+    let path: str = if is_file_url { file_url_path(host, decoded)? } else { join_path(base, model.slashed(decoded)) }
+    if model.may_open(path, base) { .Some(normalize_path(path)) } else { .None }
 }
+
+/// Elsewhere than on Windows no host is asked for: its files are looked for here, and are not there.
+priv fn file_url_path(host: str, path: str) -> Option<str> { model.path_in_url(if std.os.target() is .Windows { host } else { "" }, path) }
 
 /// `scheme:` per RFC 3986 (letter, then letters/digits/`+`/`-`/`.`), at least two characters so
 /// a Windows drive letter is not mistaken for one.

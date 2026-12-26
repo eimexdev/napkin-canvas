@@ -63,7 +63,7 @@ test "a frame follows the size of its element" {
 test "frames show files of the board's folder and nothing else" {
     provide { sk.Lib, std.sys.Host } {
         std.r#test.with_temp_dir("frames", { dir: str =>
-            let root: str = std.sys.Fs.resolve(dir)?
+            let root: str = paths.resolve(dir)?
             put("$root/out/secret.html", "<p class=s>secret")?
             put("$root/deck/sub/kid.html", "<link rel=stylesheet href=kid.css><p class=k>kid<iframe id=in src='../../out/secret.html'></iframe><iframe id=up src='../top.html'></iframe>")?
             put("$root/deck/sub/kid.css", ".k{width:77px}")?
@@ -106,7 +106,7 @@ test "frames show files of the board's folder and nothing else" {
 test "frames in frames end" {
     provide { sk.Lib, std.sys.Host } {
         std.r#test.with_temp_dir("frames-deep", { dir: str =>
-            let root: str = std.sys.Fs.resolve(dir)?
+            let root: str = paths.resolve(dir)?
             put("$root/self.html", "<iframe src='self.html'></iframe>")?
             put("$root/a.html", "<iframe src='b.html?1'></iframe><iframe src='b.html?2'></iframe>")?
             put("$root/b.html", "<iframe src='a.html?1'></iframe><iframe src='a.html?2'></iframe><iframe src='a.html?3'></iframe>")?

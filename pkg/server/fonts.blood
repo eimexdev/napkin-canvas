@@ -258,7 +258,7 @@ priv fn read_manifest(path: str) -> Option<FontManifest> needs { std.sys.Fs } {
 priv fn styles_for(italic: bool) -> Vec<str> { if italic { ["normal", "italic"] } else { ["normal"] } }
 
 priv fn is_plain_file_name(name: str) -> bool {
-    !name.is_empty() && !name.contains("..") && !name.contains("/") && !name.contains("\\") && !name.starts_with(".")
+    !name.is_empty() && !name.contains("..") && !name.contains("/") && !name.contains("\\") && !name.starts_with(".") && model.has_plain_names(name)
 }
 
 /// Makes sure a Google Fonts family is installed with these weights (and italics).

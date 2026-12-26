@@ -29,7 +29,7 @@ fn run_shot(args: ShotArgs) needs { sk.Lib, std.sys.Fs, std.sys.Stdio, std.sys.C
     let started = now_ms()
     let file = existing_file(args.file)?
     let name = file_name(file)
-    let out = args.out.clone() ?? default_png_path(file)
+    let out = model.slashed(args.out ?? default_png_path(file))
     let cache = render.ArtboardCache.new()
     cache.engine.folder = "."
     let page = PageFile { path: file.clone(), viewport: resolve_file_viewport(file, args.width, args.height) }

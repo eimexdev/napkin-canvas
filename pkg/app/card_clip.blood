@@ -286,7 +286,7 @@ priv fn copy_page(raw: str, folders: ClipFolders, mut input: model.CardAddInput,
     if ending != "html" && ending != "htm" { fail NotPasted { why: "$name is not an HTML file" } }
     let html = read_shown(source, name, MOST_PAGE)?
     let dir = folders.target.clone()
-    if folders.same && source.starts_with("${folders.target}/") { dir = std.path.parent(source) ?? dir.clone() }
+    if folders.same && source.starts_with("${folders.target}/") { dir = model.folder_of(source) ?? dir.clone() }
     let path = std.path.join(dir, free_page_name(dir, name))
     std.sys.Fs.write_durable(path, html, .Stable) catch { _ => fail NotPasted { why: "$name cannot be saved in $dir" } }
     outcome.created_files.push(path.clone())

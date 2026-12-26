@@ -6,7 +6,7 @@ fn server_config(args: ServeArgs) -> server.ServerConfig needs { std.sys.Fs, Sys
     if args.dir is .Some(dir) { workspace = .Some(existing_dir(dir)?) }
     let data_dir = ".canvas-data"
     if workspace is .Some(folder) { data_dir = std.path.join(folder, ".canvas-data") }
-    if args.data_dir is .Some(asked) { data_dir = asked.clone() }
+    if args.data_dir is .Some(asked) { data_dir = model.slashed(asked) }
     let origins: Vec<str> = []
     for origin in args.allowed_origins {
         let clean = trimmed(origin)

@@ -1,0 +1,29 @@
+namespace paths
+
+test "resolve gives one name for one file, whatever way it is said" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.test.TempDir.with_prefix("napkin-paths-")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let root = resolve(tmp.path())?
+        std.sys.Fs.make_dir_all("$root/.canvas-data/projects")?
+        std.sys.write_text("$root/.canvas-data/board.json", "{}")?
+        std.sys.write_text("$root/Cover.html", "x")?
+        assert !root.contains("\\")
+        assert resolve("$root/./.canvas-data/../Cover.html")? == "$root/Cover.html"
+        assert resolve("$root/.canvas-data/projects")? == "$root/.canvas-data/projects"
+        // Not there yet.
+        assert resolve("$root/new/page.html")? == "$root/new/page.html"
+        if std.os.target() is .Windows {
+            assert resolve("$root/COVER.HTML")? == "$root/Cover.html"
+            assert resolve("$root\\.Canvas-Data\\BOARD.json")? == "$root/.canvas-data/board.json"
+            assert resolve("$root/.CANVAS-DATA/New.html")? == "$root/.canvas-data/New.html"
+            // Not every disk keeps short names.
+            if std.sys.Fs.exists("$root/CANVAS~1")? {
+                assert resolve("$root/CANVAS~1/projects")? == "$root/.canvas-data/projects"
+                assert (try resolve("$root/.canvas-data/BOARD~1.JSO")) is .Err(_)
+            }
+            // `C:\` stays a root.
+            assert resolve("${root[0..3]}")?.ends_with(":/")
+        }
+    }
+}

@@ -276,7 +276,7 @@ priv fn places_for(running: Option<str>) -> Vec<str> needs { std.sys.Env, std.sy
 priv fn make_room(places: Vec<str>, tag: str) -> (str, str) needs { std.sys.Fs } fails { UpdateError } {
     let why = ""
     for app in places {
-        let dir = std.path.parent(app) ?? "/"
+        let dir = model.folder_of(app) ?? "/"
         let work = "$dir/.napkin-canvas.$tag"
         let made: Result<(), std.sys.IoError> = try {
             std.sys.Fs.make_dir_all(dir)?

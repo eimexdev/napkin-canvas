@@ -346,7 +346,7 @@ pub fn ArtboardCache.stats(c: ArtboardCache) -> CacheStats { c.stats }
 /// The picture on an image card (PNG, JPEG, WebP, GIF, BMP or SVG), read once until the file
 /// changes. An SVG is drawn with its longest edge at 2048 px.
 pub fn ArtboardCache.load_image_cached(mut c: ArtboardCache, path: str) -> CardImage needs { sk.Lib, std.sys.Fs } fails { RenderError } {
-    let real = std.sys.Fs.resolve(path) catch { e => fail RenderError.Io { path: path.clone(), source: e } }
+    let real = paths.resolve(path) catch { e => fail RenderError.Io { path: path.clone(), source: e } }
     let st = std.sys.Fs.stat(real) catch { e => fail RenderError.Io { path: real, source: e } }
     let known: Option<u64> = .None
     for i in 0..c.images.len() {

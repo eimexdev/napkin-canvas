@@ -365,7 +365,7 @@ fn Screens.sync_strip(mut s: Screens) needs { mac.Sys, std.sys.Clock } {
 fn Screens.shown_name(s: Screens, i: u64) -> str {
     let name = s.tabs[i].name
     for k in 0..s.tab_count() {
-        if k != i && s.tabs[k].name == name { return "$name — ${file_name(std.path.parent(s.tabs[i].record.folder) ?? "/") ?? "/"}" }
+        if k != i && s.tabs[k].name == name { return "$name — ${file_name(model.folder_of(s.tabs[i].record.folder) ?? "/") ?? "/"}" }
     }
     name.clone()
 }

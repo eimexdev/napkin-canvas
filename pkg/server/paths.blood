@@ -25,6 +25,17 @@ priv fn has_parent_step(path: str) -> bool {
     false
 }
 
+/// What an absolute path that somebody wrote says below the project folder.
+priv fn said_inside(said: str, root: Root) -> Option<str> needs { std.sys.Fs } {
+    if strip_base(said, root.real) is .Some(rel) { return .Some(rel) }
+    if strip_base(said, root.path) is .Some(rel) { return .Some(rel) }
+    // In other letters, or with a short name, it is the same folder on Windows.
+    if std.os.target() is .Windows && !model.is_far(said, root.real) { relative_to(true_path(said), root) } else { .None }
+}
+
+/// `path` with the names of the disk, as far as it is there.
+priv fn true_path(path: str) -> str needs { std.sys.Fs } { paths.resolve(path) catch { _ => path.clone() } }
+
 /// Refuses a target that a symbolic link would put outside the project folder: its deepest
 /// existing folder, and the file itself when there is one, must be inside.
 priv fn check_inside(target: str, root: Root, escapes: str) needs { std.sys.Fs } fails { ServerError } {
@@ -45,16 +56,14 @@ priv fn resolve_or_fail(path: str) -> str needs { std.sys.Fs } fails { ServerErr
 
 /// A new `.html` or `.htm` file strictly inside the project folder.
 priv fn resolve_new_html_path(root: Root, raw: str) -> str needs { std.sys.Fs } fails { ServerError } {
-    let said: str = raw.trim().clone()
+    let said: str = model.slashed(raw.trim())
     let shown = debug_str(said)
     if said.is_empty() { fail ServerError.bad_request("path must not be empty") }
-    if said.contains("\u{0}") || said.contains("\\") { fail ServerError.bad_request("Invalid artboard path $shown") }
+    if said.contains("\u{0}") || said.contains("\\") || !model.has_plain_names(said) { fail ServerError.bad_request("Invalid artboard path $shown") }
     if has_parent_step(said) { fail ServerError.bad_request("Artboard path $shown must not contain `..`") }
     let rel: str = said.clone()
-    if said.starts_with("/") {
-        let below = strip_base(said, root.real)
-        if below.is_none() { below = strip_base(said, root.path) }
-        let .Some(inside) = below else { fail ServerError.bad_request("Artboard path $shown must be inside the project folder ${root.real}") }
+    if model.is_absolute(said) {
+        let .Some(inside) = said_inside(said, root) else { fail ServerError.bad_request("Artboard path $shown must be inside the project folder ${root.real}") }
         rel = inside
     }
     let target = join_path(root.real, rel)

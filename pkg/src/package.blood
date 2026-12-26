@@ -1,4 +1,7 @@
 Package {
     name: "src"
-    deps: [Dep { name: "model" }]
+    deps: [
+        Dep { name: "model" }
+        Dep { name: "paths", caps: [.Fs] }
+    ]
 }

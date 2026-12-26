@@ -18,6 +18,8 @@ pub struct FileNet {
     pub failures: Vec<NetFailure> = []
     /// Files that were asked for and could not be read: the document would look different with them.
     pub missing_files: Vec<str> = []
+    /// Where the document is: on Windows it may name files on the share it is on, and on no other.
+    priv near: str = ""
     /// Bytes of style sheets read, which count for documents in frames.
     priv read: u64 = 0
 }
@@ -50,8 +52,14 @@ fn FileNet.fail_with(mut n: FileNet, url: str, move reason: str) {
     n.failures.push(NetFailure { url: short_url(url), reason })
 }
 
+/// The file `url` names, when a page may have it opened.
+fn FileNet.path_of(n: FileNet, url: str) -> Option<str> {
+    let path = path_of_url(url)?
+    if model.may_open(path, n.near) { .Some(path) } else { .None }
+}
+
 fn FileNet.load_file(mut n: FileNet, url: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
-    let .Some(path) = path_of_url(url) else {
+    let .Some(path) = n.path_of(url) else {
         n.fail_with(url, "not a local file path: $url")
         return .None
     }
@@ -70,7 +78,7 @@ fn FileNet.load_file(mut n: FileNet, url: str) -> Option<Vec<u8>> needs { std.sy
             return .None
         }
     }
-    let real: str = std.sys.Fs.resolve(path) catch { _ => path.clone() }
+    let real: str = paths.resolve(path) catch { _ => path.clone() }
     if !n.loaded_files.contains(real) { n.loaded_files.push(real) }
     .Some(bytes)
 }
@@ -82,7 +90,7 @@ priv fn short_url(url: str) -> str {
 
 /// `file://` URL of an absolute path.
 pub fn url_of_path(path: str) -> str {
-    let out = "file://"
+    let out = if path.starts_with("//") { "file:" } else if model.root_len(path) == 3 { "file:///" } else { "file://" }
     for i in 0..path.len() {
         let b = path.byte(i)
         let plain = b > ' ' && b < 127 && b != '"' && b != '#' && b != '<' && b != '>' && b != '?' && b != '`'
@@ -99,8 +107,8 @@ pub fn url_of_path(path: str) -> str {
 /// The path of a `file:` URL, percent-decoded and without its query and fragment.
 pub fn path_of_url(url: str) -> Option<str> {
     let u = std.url.parse(url) catch { _ => return .None }
-    if u.scheme != "file" || (u.host != "" && u.host != "localhost") { return .None }
-    try { .Some(percent_decode(u.path).into_str()?) } catch { _ => .None }
+    if u.scheme != "file" { return .None }
+    try { model.path_in_url(u.host, percent_decode(u.path).into_str()?) } catch { _ => .None }
 }
 
 /// Whether `u` starts with `data:`. A name like `Ёжик.png` has a letter across its fifth byte.
