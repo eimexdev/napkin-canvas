@@ -106,8 +106,9 @@ test "an app goes over itself, or where the installer puts it" {
             assert places_for(.None) == ["/Applications/Napkin Canvas.app", "/Users/ada/Applications/Napkin Canvas.app"]
         }
         // A test never reaches the app of whoever runs it.
-        provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/ada"), ("NAPKIN_APP_DIR", "/no/such/place")])?) } {
-            assert places_for(own) == ["/no/such/place/Napkin Canvas.app"]
+        let nowhere = if std.os.target() is .Windows { "C:/no/such/place" } else { "/no/such/place" }
+        provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/ada"), ("NAPKIN_APP_DIR", nowhere)])?) } {
+            assert places_for(own) == ["$nowhere/Napkin Canvas.app"]
         }
     }
     assert bundle_of("/Applications/Napkin Canvas.app/Contents/MacOS/napkin") == .Some("/Applications/Napkin Canvas.app")
