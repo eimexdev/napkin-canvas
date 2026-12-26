@@ -51,6 +51,7 @@ enum Play {
     TwoBoards
     ClosedBoard
     BackBoard
+    Guides
 }
 
 fn Play.act(p: Play, h: Harness, s: CanvasServer) needs { PlayServices } fails { Trouble } {
@@ -84,6 +85,7 @@ fn Play.act(p: Play, h: Harness, s: CanvasServer) needs { PlayServices } fails {
         .TwoBoards => play_two_boards(h, s)?
         .ClosedBoard => play_closed_board(h, s)?
         .BackBoard => play_back_board(h, s)?
+        .Guides => play_guides(h)?
     }
 }
 

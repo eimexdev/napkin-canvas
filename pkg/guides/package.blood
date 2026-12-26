@@ -1,0 +1,6 @@
+/// What agents can read about designing on a board, one topic at a time.
+Package {
+    name: "guides"
+    caps: []
+    test_caps: [.Env, .Fs, .Stdio]
+}

@@ -55,6 +55,7 @@ Install the Blood toolchain named in `workspace.blood` (see [CONTRIBUTING.md](CO
 | `watcher` | The debounced file watcher, and telling the app's own writes from outside edits | `lib.blood` |
 | `web`, `server` | HTTP and SSE, and every operation agents call | `routes.blood`, `collab.blood` |
 | `mcp` | The stdio MCP bridge: tool names, schemas, descriptions, the `initialize` instructions | `tools.blood`, `server.blood` |
+| `guides` | What agents read about designing on a board (`guide_get`, `napkin guide`), and which guides fit a board. Edit `text/*.md`, then run `tools/guide_files.py` | `text/start.md`, `guides.blood` |
 | `app` | The window: event loop, tabs, input, edit mode, home screen, saving, updates | `shell.blood`, `tabs.blood`, `board.blood`, `input.blood`, `home.blood`, `update.blood` |
 | `napkin` | The `napkin` binary and its subcommands | `main.blood` |
 | `gfx`, `gpu` | Drawings as plain values, and playing them on the graphics card for the window. `render/gpu_tests.blood` compares the result with `ras` | `gfx/canvas.blood`, `gpu/play.blood` |
@@ -107,7 +108,7 @@ The README is for people who do not know the project: keep it short and put refe
 | `tools/quiet_window.py` | Whether test windows can stay behind the others on this Mac |
 | `tools/idle.py`, `scripts/probe_zoom.py` | What the program costs while nothing happens, and slow frames while zooming |
 | `scripts/stop_test.sh`, `scripts/few_threads_test.sh` | The server ends in order, and answers on a single core. CI runs both |
-| `tools/example_files.py`, `tools/gen_forms.py`, `pkg/*/tools/gen_*.py` | Write the `.blood` files that hold data. The head of each such file names its tool |
+| `tools/example_files.py`, `tools/guide_files.py`, `tools/gen_forms.py`, `pkg/*/tools/gen_*.py` | Write the `.blood` files that hold data. The head of each such file names its tool |
 
 Scripts that start Chrome do it through `tools/chrome_guard.py`, which ends Chrome when it takes too much memory.
 
@@ -121,7 +122,8 @@ An operation such as `artboard.shot` appears in five places. Change them togethe
    Every field needs a description, and the tool needs the right hints (`read_only`, `destructive`,
    `idempotent`). `napkin api OP --fields` prints from this same catalog.
 3. Tests: `pkg/server/*_tests.blood` for behaviour, `pkg/mcp/*_tests.blood` for the bridge.
-4. The `initialize` instructions in `pkg/mcp/server.blood`, if an agent should know to use it.
+4. The `initialize` instructions in `pkg/mcp/server.blood`, if an agent should know to use it in every session: they stay
+   under 2,048 bytes, as does each description. What it needs only for some work goes into a guide (`pkg/guides/text`).
 5. Docs: the tool tables in `docs/MCP.md`, `skills/napkin-canvas/SKILL.md`, and the operation list in
    `ARCHITECTURE.md`. The README's [For agents](README.md#for-agents) says how many tools there are.
 

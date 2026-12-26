@@ -1,0 +1,576 @@
+/// The guides, carried in the program. A copy of `pkg/guides/text/*.md`, written by
+/// `tools/guide_files.py`; a test compares them.
+namespace guides
+
+pub const GUIDES: [Guide; 16] = [
+    Guide { topic: "start", when: r#"Read once per session, before any other work on a board."#, text: r#"# Start
+> Read once per session, before any other work on a board.
+
+The design is a folder of ordinary `.html` files. Each file is a card on the board, drawn again whenever it is saved. A person is looking at that board while you work.
+
+## Look first
+1. `agent_join` with a note on what you will do.
+2. `board_get`: cards with their codes, named areas, open mentions, who holds what, and `guides`, the guides that fit this board.
+3. `selection_get`. "This" and "here" mean what is selected.
+4. If there is work on the board already, look at one or two cards with `artboard_shot` at `scale: 0.5`, and read the style sheets they link. New work has to look like it belongs there.
+
+## Something new
+1. No style given? Read `brief`, write the brief and post it in the chat before the first file. If the folder has a `tokens.css` or a design system, use that and skip the brief.
+2. Read the guide for the format: `slides`, `phone-screen` or `responsive`. For the craft: `typography`, `layout`, and when they come up `images` and `charts`.
+3. Put colours, type and spacing in one `tokens.css` that every artboard links.
+4. Write the page frame first and save it: head, size, background, the main regions. Then add one section per save. Every save has to be a complete page, because the person sees each one.
+5. Look after every section (`review`). Fix what is wrong before you add more.
+6. In a set, finish one artboard completely. It settles the style; the others follow it.
+
+A page starts like this. Without the `canvas-viewport` line it is 1920x1080:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pricing</title>
+  <meta name="canvas-viewport" content="1440x900">
+  <link rel="stylesheet" href="./tokens.css">
+</head>
+<body>…</body>
+</html>
+```
+
+## A change to something that is there
+- Read the file again first. The person can edit in the app, and that writes to the same file.
+- One property or one text: `artboard_patch`. More than that: edit the file. Do not rewrite a page to change a part of it.
+- Change a shared value where it is defined, not on every page (`tokens`).
+- Leave alone what nobody asked about, and what the person set by hand.
+- Nobody can undo what you write to a file. Before a bold change, make a copy with `artboard_duplicate` and change the copy.
+
+## What surprises people
+- Every `.html` file in the folder becomes a card, drafts and fragments too. Keep those outside the folder, or in one whose name begins with a dot.
+- No script runs and nothing loads from the web. Use inline SVG, files in the folder, and `font_install`.
+- The size belongs to the card once it exists. To make a page taller later, change `canvas-viewport` in the file and also call `card_update` with the new `viewport`.
+- A card missing after a save: do not save again. Read `board_get` and say what you see.
+- Long answers are cut and say so (`truncated`, `hint`). Ask again with a `selector`.
+
+## Finish
+Run `review`, release your claims, check `mentions`. Tell the person what changed, naming cards by code (1A) and never by id, whether you changed one page or a shared file, and what is still open.
+"# },
+    Guide { topic: "brief", when: r#"Read before a new design when nobody has given you a style."#, text: r#"# Brief
+> Read before a new design when nobody has given you a style.
+
+Decide how it will look in words before you write a file, and post that in the chat. The person can correct five lines faster than five screens. Do not wait for an answer unless they asked to approve it.
+
+## What to post
+- **For whom, and to do what.** One sentence. "Shift leads checking cover on a phone, standing up" decides more than "a scheduling app".
+- **Directions.** Three that could work, two or three words each. Cross out the first one that came to mind, unless the person named it: it is what everyone gets. Take the one of the others that fits the audience best, and say why.
+- **Palette.** Four to six colours, each with its role and value: ground, text, quiet text, line, accent, and a second accent only if it has a job.
+- **Type.** Families, the sizes you will use, and which weights.
+- **The one idea.** What somebody will remember of this page: a huge number, a drawing, an odd crop, a single colour. One.
+
+Then write the same values into `tokens.css`.
+
+## Choosing colours
+Think of a real place that belongs to the direction, and take every colour from something you could point at there. For a bakery's bookkeeping that could be till paper, pencil, the blue of a carbon copy, the red of a stamp. If you cannot say what a colour is taken from, it is filler: replace it.
+
+- Decide how much of the page each colour covers. Mostly ground and text; the accent on a few things that matter.
+- White and plain grey are good grounds for tools, documents and anything with a strong accent. A tinted ground is a statement, so it needs a reason in the direction.
+- Give grey a tint only if the whole palette leans the same way.
+- Do not say something with colour alone. Add a word, a shape or a position.
+- Text against its ground needs a contrast of 4.5:1, or 3:1 from 24 px up. Calculate it from the two values while you choose. Quiet text usually fails first.
+
+## What makes a design look generated
+Avoid these unless the person asks for them:
+- a cream page with a serif headline and a rust or terracotta accent
+- a near-black page with one glowing accent, or a gradient from purple to blue
+- three equal cards with an icon on top, and then three more
+- a small line in capitals above every heading
+- blurred blobs, glass panels and shadows on everything
+- emoji where an icon belongs
+- words that would fit any product: "Seamless", "Unlock", "Elevate"
+
+The palettes in `recipes/` are there for their structure. Replace their colours with your own.
+
+## Loud or quiet
+A tool that people use all day should be clear, calm and dense enough. A poster, a launch page or a brand may be strange. Say in the brief which one this is. When the request is vague, make one thing and make it excellent, rather than several that are fine.
+
+If you are asked for several directions, they must differ in layout, type and tone, not only in colour. Somebody should tell them apart at `scale: 0.2`.
+"# },
+    Guide { topic: "typography", when: r#"Read before you set the first text style, or when you change fonts."#, text: r#"# Typography
+> Read before you set the first text style, or when you change fonts.
+
+## Make sure the font is there
+A missing font is not an error. The page quietly falls back to another one, and `artboard_inspect` still shows the name you wrote. So check before you use it:
+
+1. Fonts the board already uses come first. Look in its style sheets.
+2. `fonts_list` with `query` says whether a family is on this machine, and in which weights and styles.
+3. Any Google font: `font_install` with the weights you need, and `italic: true` if you use italics. Put the `linkTag` from the answer into the page. A page in a subfolder needs `../` in front of that path.
+4. Use only weights that are listed. Others are faked or replaced.
+
+Fonts of the system are not the same on a Mac and on a Linux server. If more than one machine will draw the design, install the font into the board. End every `font-family` with a generic one, and for Hebrew, Arabic, Chinese and other scripts check that the family has those letters.
+
+## Sizes that work
+Sizes in px. Smallest is for captions and labels, not for reading.
+
+| | Body | Smallest | Headline |
+|---|---|---|---|
+| Slide 1920x1080 | 28 to 36 | 20 | 72 to 160 |
+| Page 1440 wide | 16 to 18 | 13 | 48 to 96 |
+| Phone 390 wide | 16 to 17 | 12 | 28 to 40 |
+| Dense tool | 13 to 14 | 12 | 20 to 28 |
+
+- Use few sizes, clearly apart. Two sizes that differ by 2 px look like a mistake.
+- Two families are plenty. One family in two weights is often better.
+- Show rank with size, weight or space. One of them at a time is usually enough.
+- Large type: line height 0.95 to 1.1, `letter-spacing` about -0.02em. Body: 1.4 to 1.6, no tracking. Capitals in small sizes: 0.04 to 0.08em.
+- Lines of reading text: 45 to 75 characters. Set a `max-width` in `ch`.
+- `text-wrap: balance` for headlines, `pretty` for paragraphs. No single word alone on a last line.
+- Figures in columns: `font-variant-numeric: tabular-nums`. In some fonts it pulls 14:00 apart, so look at times.
+- Use the real characters: curly quotes, apostrophes, a true minus and a true ellipsis.
+
+## Check it by numbers
+`artboard_inspect` with a `selector` returns `font-size`, `font-weight` and `color` as they were computed. Use it to find text that came out too small or in the wrong weight, and a shot at `scale: 2` to see whether the letters are those of the font you chose.
+"# },
+    Guide { topic: "layout", when: r#"Read before you build a page with lists, tables, forms or many regions, and when something does not line up."#, text: r#"# Layout
+> Read before you build a page with lists, tables, forms or many regions, and when something does not line up.
+
+## Structure
+- Flex and grid with `gap` for everything that belongs to the flow. Keep `position: absolute` for decoration and for things that really lie on top of others.
+- Grid is the right tool for columns that must line up from row to row; `subgrid` works.
+- Give parts a class that says what they are (`.plan-price`, not `.box3`). Patches, claims and the person's notes point at elements by selector, and a good name survives a rewrite.
+- In a flex row everything shrinks, and a date or a label then wraps without anyone reporting it. Give what must stay whole `flex-shrink: 0` and `white-space: nowrap`.
+- Do not fix heights around text. Let the content decide, and give the page the height it needs.
+- `box-sizing: border-box` everywhere.
+
+## Space
+- Take every distance from one scale, for example 4, 8, 12, 16, 24, 32, 48, 64, 96.
+- What belongs together is close; what does not is clearly apart. The gap inside a group is smaller than the gap around it.
+- Space is a better divider than a line, and a line is better than a box. Put something in a card only if it can be picked up, moved or clicked as one thing.
+- Keep one left edge that most things start from. Break it once, on purpose.
+- Vary the rhythm. If every section has the same height and the same three columns, nothing is important.
+- When you hesitate whether an element is needed, take it out and look.
+
+## Rows
+In a list, a table or a menu, the eye runs down the icons, the numbers and the buttons. They have to stand exactly below each other in every row, whatever the text before them does.
+
+- Best is one grid for the whole list, with rows that use `subgrid`: then all rows share their columns.
+- In rows made with flex, set a width on the icon, number and action cells and stop them from shrinking. Write the cell also where it has nothing in it.
+- Numbers align right, text left. Give the text cell `min-width: 0`, or a long word pushes the rest away.
+- Try the longest name and the largest number you can imagine.
+
+Do not judge it by eye. `artboard_inspect` with `selector: ".row .amount"` returns the `rect` of every one: `x + w` has to be the same number for right-aligned cells, `x` for the others.
+
+## Content
+- Write what would really be there: plausible names, amounts that add up, dates in order, some long and some short. No "Lorem ipsum", "Item 1" or "John Doe".
+- Show a state that happens. A dashboard where everything grows by 12% convinces nobody.
+- Icons are inline SVG from one family, with one stroke width. Never emoji.
+- A button says what it does: "Send invoice", not "Submit".
+
+## Nothing cut off
+`overflows` names every element that reaches past the page (`viewport`) or is cut by a parent (`clipped`), and by how many px. Fix the cause: less text, a smaller size, or a taller page (in the file and with `card_update`). `overflow: hidden` only hides the fault.
+"# },
+    Guide { topic: "slides", when: r#"Read before you make or change a deck, or any 16:9 artboard that will be presented."#, text: r#"# Slides
+> Read before you make or change a deck, or any 16:9 artboard that will be presented.
+
+## Before the first slide
+Write the deck as a list of sentences, one per slide, each saying what the listener should believe after it. Read only those sentences: if they do not tell the story, more design will not help. Put the list in the chat with the brief, or `draw` it on the board for a long deck.
+
+## Files
+- One file per slide at 1920x1080, numbered so that the names sort: `01-cover.html`, `02-problem.html`. That order is the order of the PDF.
+- One `tokens.css`, and one `slide.css` with the frame that all slides share: margins, title position, page number.
+- To add one between two others, use `02b-…`. Do not rename the whole deck: cards, notes and claims belong to files.
+
+## On a slide
+- One idea. If the title needs an "and", make two slides.
+- The title is the message ("Churn halved after onboarding calls"), not the topic ("Churn").
+- Leave 96 px or more at the sides, and 80 px at the top and bottom.
+- Reading text 28 px or larger, nothing below 20 px. If it does not fit, cut words, not size.
+- Titles stand in the same place on every slide, to the pixel. Compare them: `artboard_inspect` with the title's selector on two cards gives the same `rect`.
+- Change the kind of slide. After two with text, use one number, one picture or one sentence on the whole area. Cover, section and closing slides may break the grid.
+- At most five points in a list, one line each. Better: no list.
+- Numbers name their source, small, at the bottom.
+- Notes for the speaker do not belong on the slide. Put them in the chat or in a separate file.
+
+## Look at the deck as a whole
+After each slide run the review. When the set is done, look at every slide once more at `scale: 0.25`, in order. Ask: does the eye land on the message first, do two neighbours look the same, does one slide belong to another deck?
+
+`export_pdf` without `cardIds` takes every artboard on the board, also variants and trials. Pass the ones you want, in order. More in `pdf`.
+"# },
+    Guide { topic: "phone-screen", when: r#"Read before you make or change an artboard about 390 wide."#, text: r#"# Phone screen
+> Read before you make or change an artboard about 390 wide.
+
+Use `<meta name="canvas-viewport" content="390x844">`, or the preset `phone`. Design for one thumb and a glance.
+
+## The frame
+Paste the status bar below as the first element, and the home bar as the last. Both take their colour from the text around them, so they also work on a dark page. Leave them out only where an app hides them: a camera, a film, a game.
+
+```html
+<div class="status-bar" style="display:flex;justify-content:space-between;align-items:center;box-sizing:border-box;height:50px;padding:6px 26px 0 38px;font:600 16px/1 system-ui,sans-serif;flex-shrink:0">
+  <span>9:30</span>
+  <svg width="70" height="14" viewBox="0 0 70 14" fill="none" stroke="currentColor" aria-hidden="true">
+    <path stroke-width="3" stroke-linecap="round" d="M2 11.5v0M7 11.5V9M12 11.5V6M17 11.5V2.5"/>
+    <path stroke-width="1.8" stroke-linecap="round" d="M25.500 5.500a9 9 0 0 1 13 0M28.300 8.500a5 5 0 0 1 7.400 0"/>
+    <circle cx="32" cy="11.500" r="1.500" fill="currentColor" stroke="none"/>
+    <rect x="45.600" y="1.600" width="20" height="10.800" rx="3" stroke-width="1.200" opacity=".5"/>
+    <rect x="47.600" y="3.600" width="13" height="6.800" rx="1.400" fill="currentColor" stroke="none"/>
+    <path stroke-width="1.800" stroke-linecap="round" opacity=".5" d="M68.300 5.800v2.400"/>
+  </svg>
+</div>
+```
+
+```html
+<div class="home-bar" style="width:136px;height:5px;margin:auto auto 8px;border-radius:3px;background:currentColor;flex-shrink:0"></div>
+```
+
+They need a parent that is a column: `body { margin: 0; min-height: 844px; display: flex; flex-direction: column }`. Everything between them goes in a `<main>` with `flex: 1`.
+
+## On the screen
+- Side margins of 16 to 24 px, the same on every screen of the set.
+- What can be tapped is at least 44x44 px, with 8 px between two. The drawn icon may be smaller than its box. At the edge of the page, pull the box out by the difference, so that the icon itself stands on the margin.
+- The main action sits in the lower third. One per screen.
+- Body 16 or 17 px. Tab labels and captions not below 12.
+- A tab bar has three to five entries, each with a word, and the current one differs in more than colour.
+- Nothing important in the bottom 34 px: the home bar is there.
+- Do not draw a phone around the screen, unless it is for an advertisement.
+
+## Longer than the screen
+Decide what the picture is for. To show what a person sees at first, keep 844 and let the last item be cut in the middle, so that it is clear the page goes on. Say so, since `overflows` will list it. To show all of it, make the page as tall as its content, in `canvas-viewport` and with `card_update`.
+
+## A flow
+One file per screen, numbered, in one named area, joined with `connect`. Show the states that people forget: empty, loading, an error, a very long name.
+"# },
+    Guide { topic: "responsive", when: r#"Read before you make one page for several screen sizes."#, text: r#"# Responsive
+> Read before you make one page for several screen sizes.
+
+## One file, several cards
+Write one page with real media or container queries, and show it several times:
+
+`show {"items": [{"path": "landing.html", "sizes": ["phone", "tablet", "desktop"]}]}`
+
+Every card draws the same file at its own width, so media queries apply, and one save repaints all of them. This is the default. Write separate files only if the screens really have different content.
+
+- In the page, `canvas-viewport` is the size of its first card and of `napkin shot`. The other cards have their own.
+- Use no fixed `width` on `body` or the main element. Use `max-width` and let it shrink.
+- Prefer container queries for parts that appear in several places.
+
+## What has to change
+Smaller is not the same page with less room. Per part, decide:
+
+| | Wide | Narrow |
+|---|---|---|
+| Columns | side by side | stacked, the important one first |
+| Headline | large | smaller: `clamp()`, and check both ends |
+| Table | rows and columns | the two columns that matter, or one block per row |
+| Menu | links in a row | a button, or the three that matter |
+| Picture | wide crop | another crop: `object-position`, or `<picture>` |
+| Side margin | 64 to 120 px | 16 to 24 px |
+
+Cut words for the narrow one, too.
+
+## Check every size
+A page is done when all its cards are:
+
+1. `artboard_shot` of each card. Page height differs: set each card's `viewport` with `card_update` so that the whole page is visible.
+2. `overflows` is empty on each. On the narrow one, an entry with the edge `right` is the usual fault: something has a fixed width, or a long word does not break.
+3. At a width between two sizes, for example `card_update` to 600, nothing collapses. Set it back afterwards.
+4. Things to tap are 44 px high on the narrow card.
+
+`export_pdf` without `cardIds` would print every size. Name the ones you want.
+"# },
+    Guide { topic: "tokens", when: r#"Read before you change a colour, size or part that more than one artboard uses, and when you start a set."#, text: r#"# Tokens and shared parts
+> Read before you change a colour, size or part that more than one artboard uses, and when you start a set.
+
+## One place for each decision
+Shared values are CSS custom properties in one file that every artboard links. A save repaints every card that uses it.
+
+```css
+:root {
+  /* raw values */
+  --blue-600: #1f5fbf;
+  /* what they are for */
+  --ground: #ffffff;
+  --text: #16181d;
+  --text-quiet: #5a6070;
+  --line: #dfe2e8;
+  --action: var(--blue-600);
+  --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 32px;
+  --radius-control: 8px;
+  --font-body: "Public Sans", sans-serif;
+  --size-body: 17px;
+}
+```
+
+- Name by job, not by look: `--action`, not `--blue`. Pages use the job names only.
+- Few. A value that is used once does not need a name.
+- Use a lighter version of a colour with `color-mix(in oklab, var(--action) 15%, transparent)` instead of a new token.
+- If the folder has tokens, use them, also when you would have named them otherwise. Read the file again before you change it.
+- A second theme is a second block that sets the same names. `prefers-color-scheme: dark` never applies here, so switch with a class or an attribute.
+
+## Change it at the right level
+Before you edit, ask what the request is about:
+
+1. **A value everywhere** ("the blue is too loud"): the token.
+2. **A part wherever it appears** ("buttons should be rounder"): the class in the shared style sheet.
+3. **This one thing, in a way others may need**: a modifier class, such as `.button.is-quiet`.
+4. **This one place only**: an inline style, with `artboard_patch`. Say in your summary that it is an exception.
+
+Do not work around level 1 or 2 with ten exceptions. And do not remove an exception that was there before: somebody wanted it.
+
+## Before you change something shared
+- Search the folder for the name, and count the cards it touches. If that is more than the person has in mind, tell them.
+- An equal number is not the same decision. `16px` can be a margin in one place and a text size in another. Replace a raw value with a token only where the purpose is the same.
+- To rename or split: add the new one, move every use, look at the cards, then remove the old one.
+- Afterwards look at each card that uses it, not only the one you were working on.
+
+## Parts that repeat
+There are no components. These do the job:
+
+| Part | How | Good to know |
+|---|---|---|
+| Button, badge, card | a class in the shared style sheet | markup is repeated, looks are not |
+| Icon, logo | one `icons.svg` with `<symbol>`s, used as `<svg><use href="./icons.svg#check"/></svg>` | takes `currentColor` |
+| Block that is the same everywhere, such as a footer | a page in a hidden folder, shown with `<iframe src="./.parts/footer.html">` | the dot keeps it from becoming a card; it is fixed in size, cannot vary, and inspect stops at the frame |
+
+To turn copies into a shared part: find all of them, replace one, compare its card before and after, then do the rest. Say which copies are left.
+"# },
+    Guide { topic: "images", when: r#"Read before you put a photo, an illustration or a logo into a page, or generate one."#, text: r#"# Images
+> Read before you put a photo, an illustration or a logo into a page, or generate one.
+
+## Where they come from
+1. What the person gave you. Pictures they paste or drop on the board are in `images/` in the board's folder; `board_get` names the file of each image card.
+2. A drawing that you write yourself as inline SVG: icons, diagrams, patterns, simple scenes.
+3. A generated or licensed picture, with your own tools. Napkin Canvas has none. Generating often costs the person money, so do it when they asked for it, or ask first.
+
+Until there is a real picture, put a plain area with the right proportions and one quiet tone in its place, and say that it is a placeholder. Do not fill it with a gradient that pretends to be a photo. Never draw somebody's logo from memory.
+
+## Files
+- Save them in the board's folder and link them with a relative path. Remote addresses are refused and appear in `netFailures`.
+- PNG, JPEG, WebP, GIF, BMP and SVG are drawn in pages. AVIF, HEIC and TIFF are not: convert them, also when the card on the board shows them.
+- Export at twice the size at which it is shown, and not more. A photo 600 px wide needs 1200 px.
+- A logo, an icon or line art is SVG. A photo is JPEG or WebP. A screenshot is PNG.
+- Give every file a name that says what it shows, and every `<img>` an `alt`.
+
+## In the page
+- Set the box with `width` and `aspect-ratio`, and the crop with `object-fit: cover` and `object-position`. Look at the crop: faces and products are cut off easily.
+- Text on a photo needs a calm area or a dark layer behind it. Check the contrast at the brightest spot under the letters, not at the average.
+- Pictures in a set belong together: one kind of light, one distance, one treatment. One picture that is really good beats four that are fine.
+- Look at the picture itself before you use it, not only at the page. Generated ones need a look at hands, text and repeated patterns.
+"# },
+    Guide { topic: "charts", when: r#"Read before you draw a chart, a graph, a map or any figure that shows data."#, text: r#"# Charts
+> Read before you draw a chart, a graph, a map or any figure that shows data.
+
+No script runs in an artboard, so no chart library does either. Write the chart as SVG. Calculate the coordinates in Python, Node or whatever you have, and paste the result inline, or save it as a local `.svg`. Do not place points by eye.
+
+## Choose
+Say in one sentence what the chart shows. That sentence is its title.
+
+| The point is | Use |
+|---|---|
+| one number | the number, large, with what it is compared to |
+| a comparison | horizontal bars, sorted |
+| a change over time | a line; bars for few periods |
+| a share of a whole | one stacked bar; a ring for two or three parts at most |
+| a relation | dots |
+| exact values | a table |
+
+## Draw
+- Bars start at zero. A line may start elsewhere, and then the axis says so.
+- Charts that stand side by side have the same scale.
+- Write the label at the line or bar, in its colour or next to it. Then no legend is needed.
+- One colour for what the title is about, grey for the rest. Never more than five colours. Colours that mean order go from light to dark in one hue.
+- Few, faint grid lines, round numbers on the axis, the unit once.
+- Labels are text in the SVG, not smaller than the smallest size in `typography`. If the SVG is scaled down, so is the text: draw it at the size at which it is shown.
+- Put class names on series and labels, so that a single one can be found and patched.
+
+## Check
+1. Keep the data and the script beside the page, in a folder such as `data/`. The next change needs them.
+2. Take three points, the largest, the smallest and one in the middle, and work out from their coordinates which value they show. Compare with the data. `artboard_inspect` gives the `rect` of a bar.
+3. Parts of a whole add up to 100.
+4. Look at a crop with `selector` at `scale: 2`: labels must not touch each other or the line.
+5. Name the source and the date. Invented data is marked as an example.
+"# },
+    Guide { topic: "review", when: r#"Read before you call anything done, and use it after every section you add."#, text: r#"# Review
+> Read before you call anything done, and use it after every section you add.
+
+Look at each section when you have built it, not at the whole set at the end. A fault in the first artboard is repeated in all that follow.
+
+## 1. What the program can tell you
+`artboard_shot` returns the picture together with two lists. Deal with them first:
+
+- `netFailures` has to be empty. Every entry is a font, picture or style sheet that is not in the picture you see.
+- `overflows` has to be empty, or you can say why an entry is meant. `viewport`: it reaches past the page. `clipped`: a parent cuts it off. The px tell you how much.
+
+Empty lists do not prove that nothing overlaps, that no label broke into two lines, or that the right font was used.
+
+Three things are measured faster than seen, with `artboard_inspect` and a `selector`:
+- **Same line.** Cells that should line up have the same `x`, or the same `x + w`.
+- **Contrast.** Take `color` and the ground behind it, and calculate: 4.5:1, or 3:1 from 24 px up.
+- **Size.** No `font-size` below the smallest for this format, no target on a phone under 44 px.
+
+## 2. What you have to see
+Look at the whole at `scale: 0.5`, then at the densest part with `selector` at `scale: 2`. Answer each of these:
+
+- **First look.** Where does the eye land? Is that the most important thing?
+- **Space.** Is anything cramped, or empty without a reason? Are equal things equally far apart?
+- **Text.** Is there one clear order of rank? Bad line breaks, a lonely last word, text too long for its place?
+- **Alignment.** Do the edges form a few clear lines?
+- **Colour.** Does the accent mark what matters, and nothing else?
+- **Sameness.** Is it one block repeated? Does it look like every other page of its kind?
+- **Truth.** Do numbers add up, do names and dates make sense, is there leftover text?
+- **Family.** Next to its neighbours on the board, is it part of the same set?
+
+## 3. Say it, fix it, look again
+Write one line: "1B: overflows clean, the price column was 6 px off, headline too close to the picture; fixing both." Naming nothing wrong at the first look usually means that you did not look.
+
+Repair what you named, and nothing else. Do not throw a page away because part of it is wrong: the person has seen it and may like the rest. Then take another shot. After two rounds on the same fault, change the approach, not the numbers.
+
+Done means: both lists are clear, every question above has an answer, and you have seen the picture of the final state, not of the one before the last edit.
+"# },
+    Guide { topic: "feedback", when: r#"Read when the person points at something, leaves notes or marks on the board, or asks you to stay and listen."#, text: r#"# Feedback
+> Read when the person points at something, leaves notes or marks on the board, or asks you to stay and listen.
+
+## What "this" is
+Call `selection_get` when a message says "this", "here" or "that heading". It returns the card and, if the person is inside an artboard, the element with its selector, file and line. `shot: true` adds a picture. They may have clicked elsewhere since: if the selection does not fit the message, ask, and name what you see selected.
+
+A code (1B) is a card and a name ("in Intro") is an area. Both are in `board_get`.
+
+## Notes
+The person writes `@agent` or `@YourName` in a note. Pinned to an element, it carries `pin` with the selector, file and line: change exactly that element.
+
+1. `mentions` when you start and when you finish. The board cannot call you.
+2. `agent_claim` the card, so that the person sees that it is being done.
+3. Read what the note is attached to, and look at the card before you change it.
+4. Change it, and look again.
+5. `mention_done` if the change is the answer. `mention_reply` if there is something to say: a question, a reason against it, two options. Say it in the chat, too.
+6. Release the claim.
+
+To stay available, call `mention_wait`, again and again. When it returns `timedOut: true`, nothing happened: call it again. Stop when the person says so.
+
+## Marks
+Drawings, shapes and sticky notes that lie on a slide are cards of their own. `artboard_shot` does not show them, so read them from `board_get`. To find what a mark is on, convert its place into the page: `x = (mark.x - card.x) * viewport width / card.w`, and the same for y. Then ask `artboard_inspect` with `x` and `y`.
+
+A circle means "look at this", an arrow "move it there", a line through something "remove it". If a mark can mean two things, ask.
+
+## Doing what was meant
+- "Make it pop", "cleaner", "more serious" are about an effect. Say in one sentence what you will change to get it, then do it: "Fewer greys, and the number twice as large."
+- Do the small request as a small change. Do not improve the rest while you are there; mention it instead.
+- If a request makes something worse, such as text nobody can read, do it if they insist, and say once what it costs.
+- If the person has edited the page by hand, that is an answer about taste. Keep it, and follow it on the other pages.
+- To offer a choice, use `artboard_duplicate` and change the copy, so that both can be seen. Two or three, clearly different.
+- When the same remark comes twice, it is about the system: change the token or the shared class, and tell them.
+"# },
+    Guide { topic: "teamwork", when: r#"Read when other agents are on the board, or when you split work between several."#, text: r#"# Teamwork
+> Read when other agents are on the board, or when you split work between several.
+
+## Share out files, not sections
+Two agents in one file overwrite each other. Give every artboard one owner. The shared style sheet has one owner, too: usually the one who made the first artboard.
+
+1. `agent_join` under a name of your own, with a note on what you take. Pass the same `agent` on every call.
+2. `agents_list` shows who is here and what they hold.
+3. `agent_claim` the card before you open its file. An area can be claimed as a whole. If it is held, take other work. Do not wait for it, and do not edit it "just quickly".
+4. A claim ends after 300 seconds. For longer work pass `ttlSeconds`, or claim again before it ends.
+5. `agent_release` as soon as the card is done, and `agent_broadcast` one line: "1A done, taking 1C".
+
+Claims are a promise, not a lock. Nothing stops a file from being written, so it works only if everyone keeps to it.
+
+## Start together
+The first artboard and `tokens.css` come from one agent. The others begin when both are there and have been looked at. Agents that start at the same moment from the same brief make three different designs.
+
+What each one needs: the brief, the name of the style sheet, which files are theirs, and which finished card to match.
+
+## While you work
+- Need a new shared value? Ask its owner with `agent_broadcast` and name them. Do not add a second blue to your own page.
+- After a change to a shared file, tell the others, and look at all cards it touches, also theirs.
+- `events_wait` tells you when files, claims or the selection change. Pass `next` from the last answer as `since`, or you miss what happened between two calls.
+- `artboard_patch` with `revision` is refused if somebody changed the file since you read it. Inspect again and look at what changed before you repeat it.
+- An `@agent` note belongs to the first agent that takes it. Do not answer one that somebody else holds.
+
+## Bring it together
+One agent looks at the whole set at the end: titles in the same place, the same names for the same things, one tone. Compare numbers from `artboard_inspect` rather than impressions. Then all claims are released, and one summary goes to the person, not one from each agent.
+"# },
+    Guide { topic: "import", when: r#"Read before you bring in a design from Figma, a live page, a codebase or a screenshot."#, text: r#"# Import
+> Read before you bring in a design from Figma, a live page, a codebase or a screenshot.
+
+The result has to be a page that needs nothing from outside: no script, no remote address, no build step. Put the original beside it: `show` a screenshot of it next to your card, and compare the two at the same scale.
+
+## Take values, do not estimate them
+Every colour, size and distance comes from the source: a tool that reads it, or its code. Only when there is just a picture do you measure, and then say that the numbers are approximate.
+
+## From Figma
+With a Figma MCP server or export:
+1. Read the variables first and write them to `tokens.css` under their names. Keep the names: the person knows them. A value that the tool shows only as a name has to be looked up.
+2. Read one frame at a time, with its sizes and auto layout. Auto layout becomes flex: direction, gap, padding, "fill" as `flex: 1`, "hug" as no fixed size.
+3. Download every picture into the folder. Addresses on `localhost` that a Figma tool returns are refused here, like all others, and they stop working later.
+4. Take vector art as SVG as it is. Do not redraw it.
+5. Fonts: `fonts_list`, then `font_install`. If a font is commercial and missing, say so and name the substitute.
+6. Layer names become class names, when they say something.
+
+## From a live page
+Save the page as it looks after its scripts have run, for example with a browser tool. Then remove `<script>`, copy the CSS and the pictures into the folder, and make every address relative. Remove what is not visible. Tracking code, cookie banners and personal data do not come along. Copy only what the person may use.
+
+## From a codebase
+- Link the project's real style sheet or token file, copied into the board's folder, so that the design uses the names the code uses. Note where it came from.
+- Tailwind and Sass need their compiler: run it once on your pages and link the CSS that it writes. A script tag for Tailwind does nothing here.
+- Render components to HTML with the project's own tools, and paste the result. Take the state that matters, not the empty one.
+
+## Afterwards
+`netFailures` has to be empty: it finds every address you missed. Search the files for `http`, `var(--` without a definition, and class names without a rule. Then compare with the original: width of the columns, line breaks in the headlines, weights. Tell the person what could not be brought over, such as animation, hover states or fonts.
+"# },
+    Guide { topic: "handoff", when: r#"Read before you turn an artboard into code for an app or a website."#, text: r#"# Handoff
+> Read before you turn an artboard into code for an app or a website.
+
+## Read, do not look
+Take every value from the file, or from `artboard_inspect` with a `selector`. A screenshot is for comparing the result at the end, never for reading a size or a colour.
+
+The artboard is HTML and CSS already. What you have to translate is what a picture leaves open.
+
+## Before you write
+- Find out how the project does things: its components, its tokens, its way of styling, its names. The code should look as if the team had written it.
+- Use a component that exists, if it can show this design. Look at its code and at one place that uses it. If it nearly fits, say what is missing, and ask before you change something others use.
+- Match tokens by purpose. If the design has a value that the project does not, list it: it is either a mistake or a decision for the person.
+
+## What must not be copied
+- **Fixed page sizes.** 1440 and 844 are the frame of the picture. Find out what grows, what wraps and what stays, and use the project's breakpoints.
+- **`transform: translate(…)` in a `style`.** It comes from dragging in the app. Turn it into a margin, a gap or an order that gives the same place.
+- **Absolute positions**, where normal flow would do.
+- **The status bar and home bar** of a phone screen.
+- **Placeholder content.** It becomes data, and data can be empty, long or wrong.
+- **Paths into the board,** such as `.canvas-data/fonts/`. Load fonts the way the project does. Check their licence.
+
+## What the picture does not show
+Decide or ask: hover, focus, pressed and disabled; loading, empty and error; long text; keyboard and screen reader; motion. Use the right elements: a button is a `<button>`, headings are in order, inputs have labels, pictures have an `alt`.
+
+## Compare
+Draw the real page in the browser at the width of the artboard, and put a screenshot beside the card with `show`. Compare positions and sizes with numbers from both sides. Small differences in text are normal, because the board has a drawing engine of its own. What decides is the browser.
+
+Tell the person: which parts are new, which existing ones were used, where the code differs from the design and why, and what is still undecided.
+"# },
+    Guide { topic: "pdf", when: r#"Read before you export a PDF, or design something that will be printed or sent as one."#, text: r#"# PDF
+> Read before you export a PDF, or design something that will be printed or sent as one.
+
+## Export
+- `export_pdf` with `cardIds` in the order of the pages. Without them it takes every artboard on the board, trials and other sizes included.
+- Each page has the size of its artboard. Mixed sizes give mixed pages.
+- `out` names the file. Otherwise it goes to an export folder inside `.canvas-data`, where nobody finds it.
+- The answer has `pages` and `bytes`. Compare the number of pages with what you expected.
+
+Run the review on each page first. A font that is missing on the board is missing in the PDF.
+
+| `compression` | For |
+|---|---|
+| `original` | the default |
+| `lossless` | printing, archives, screenshots that must stay exact |
+| `share` | mail and chat: large photos are scaled down |
+
+## What stays sharp
+Text, shapes, gradients, SVG, masks and blend modes stay vectors, and text can be selected. Blurred shadows, `filter`, `backdrop-filter`, SVG noise and colour emoji become pictures at about 150 dpi. For print, use hard shadows, plain gradients and tints instead. If the file is unexpectedly large, look for a blur over the whole page.
+
+Links to `http(s)`, `mailto` and `tel` can be clicked, so make addresses real links.
+
+## For paper
+- 2 px on the artboard are 1 pt on the page. So text of 10 pt is 20 px, and nothing should be below 14 px.
+- Exact paper sizes are therefore 1190x1684 for A4 and 1224x1584 for Letter. The preset `a4` (1240x1754) has the right shape but comes out 4% larger: use it for reading on a screen, or print with "fit to page".
+- `@page` and print styles are not used. Page breaks are up to you: one artboard, one page. When text runs on, end the page at a paragraph and make another file.
+- Leave 60 px at every edge: printers do not reach further.
+- Colours are RGB, and there are no crop marks. If a print shop asks for bleed or CMYK, say that this has to be done elsewhere.
+- Large dark areas and pale grey text look worse on paper than on a screen.
+"# },
+]

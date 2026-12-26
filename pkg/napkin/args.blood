@@ -113,6 +113,10 @@ pub struct BenchArgs {
     json: bool
 }
 
+pub struct GuideArgs {
+    topic: Option<str>
+}
+
 pub struct UpdateArgs {
     check: bool
 }
@@ -130,6 +134,7 @@ pub enum Request {
     Patch(PatchArgs)
     Api(ApiArgs)
     Bench(BenchArgs)
+    Guide(GuideArgs)
     Update(UpdateArgs)
 }
 
@@ -240,6 +245,7 @@ fn request(name: str, m: Matches) -> Request {
             token: m.value("token"),
             fields: m.flag("fields"),
         })
+        "guide" => .Guide(GuideArgs { topic: m.value("topic") })
         "update" => .Update(UpdateArgs { check: m.flag("check") })
         _ => .Bench(BenchArgs {
             deck: text(m, "deck"),

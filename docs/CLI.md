@@ -27,6 +27,7 @@ On a Mac [the installer](../README.md#get-it-running) links it into `~/.local/bi
 | `napkin inspect FILE` | Prints JSON for every element: tag, selector, box, computed styles, text, line and byte positions, and also `overflows` and `netFailures`. `--selector` picks elements, `--x` with `--y` asks what is at a point, `--limit` (default 100) sets how many. `--tree` prints a short outline, `--max-depth` limits it. |
 | `napkin patch FILE --selector CSS` | Changes one element in the file: `--text`, `--style K=V` (can be repeated; `K=` removes it), `--nudge DX,DY`, `--resize W,H` (`640,` or `,360` for one side), `--hide`, `--show` or `--delete`. `--dry-run` only shows the change. `--json`. |
 | `napkin api OP [JSON]` | Calls one operation of the server and prints the answer. The JSON can be written on the line, read from stdin (`-`) or from a file (`@file.json`). Names of MCP tools such as `board_get` work too. `--board` names the open board to ask by name, folder or id, the one in front if not given. `--dir DIR` works as for `napkin mcp`. `--fields` prints what the operation takes and needs no server. |
+| `napkin guide [TOPIC]` | Prints a [guide](MCP.md#guides) for agents on designing well, for example `start`, `brief` or `review`. Without a topic it lists them. It needs no server. |
 | `napkin bench` | Measures the engine: see [Benchmarks](BENCHMARKS.md). |
 | `napkin update` | Puts the newest release in the place of the installed app. `--check` only says whether there is one. See [Updating](#updating). |
 
