@@ -1,0 +1,187 @@
+/// The window where there is no AppKit: X11 on Linux, Win32 on Windows. The calls are C (`native/window.h`), because both systems
+/// hand out structures and call back; what they mean is said here. Pixels are drawn by the CPU and handed over whole.
+namespace mac
+
+/// The same fields as `NwEvent` in window.h.
+@derive(Copy) @repr(C)
+pub struct NativeEvent {
+    kind: i32, code: i32, flag: i32, repeat: i32,
+    mods: u32, count: u32, width: u32, height: u32,
+    x: f64, y: f64, dx: f64, dy: f64, scale: f64,
+    token: u64, text_len: u64,
+}
+
+priv const NO_EVENT: NativeEvent = NativeEvent {
+    kind: 0, code: 0, flag: 0, repeat: 0, mods: 0, count: 0, width: 0, height: 0, x: 0.0, y: 0.0, dx: 0.0, dy: 0.0, scale: 1.0, token: 0, text_len: 0,
+}
+
+const CLIP_TEXT: i32 = 0
+const CLIP_CARDS: i32 = 1
+const CLIP_PNG: i32 = 2
+const CLIP_FILES: i32 = 3
+/// What `nw_paste` answers for more than was asked for.
+const TOO_MUCH: u64 = 18_446_744_073_709_551_615
+
+/// `f` with a copy of `s` that C can read. What comes after a NUL inside is left out, as C would.
+fn with_c(s: str, f: std.ffi.CStr -> u64) -> u64 {
+    let bytes = std.bytes.of_str(s)
+    let end = bytes.len()
+    for i in 0..bytes.len() { if bytes[i] == 0 { end = i; break } }
+    provide { std.mem.Arena } {
+        match (try std.ffi.CStr.from_bytes(bytes.view_of()[0..end])) {
+            .Ok(c) => f(c)
+            .Err(_) => f(c"")
+        }
+    }
+}
+
+fn open_native(c: WindowConfig) needs { Sys } fails { Error } {
+    let flags: u32 = (if c.activate { 1 } else { 0 }) | (if c.accessory { 2 } else { 0 }) | (if c.ignore_mouse { 4 } else { 0 }) |
+        (if c.behind { 8 } else { 0 }) | (if c.transparent { 16 } else { 0 }) | (if c.resizable { 32 } else { 0 })
+    match with_c(c.title, { title => Kit.nw_open(title, c.width, c.height, c.min_width, c.min_height, flags).to_u64() }) {
+        0 => {}
+        2 => fail .AlreadyOpen
+        3 => fail .NoHeaders
+        _ => fail .NoScreen
+    }
+}
+
+fn native_text(len: u64) -> Vec<u8> needs { Kit } {
+    if len == 0 { return [] }
+    let out = std.bytes.Bytes.zeroed(len)
+    let n = Kit.nw_text(mut out.slice_mut(0, len))
+    let bytes = std.bytes.Bytes.into_vec(move out)
+    bytes.truncate(n)
+    bytes
+}
+fn native_string(len: u64) -> str needs { Kit } { std.text.from_utf8_lossy(native_text(len).view_of()) }
+
+fn poll_native(timeout_ns: u64) -> Option<Event> needs { Sys } {
+    let e = NO_EVENT
+    if Kit.nw_poll(timeout_ns, mut e) == 0 { return .None }
+    let on = e.flag != 0
+    let (x, y) = (e.x, e.y)
+    // In the order of the names in window.h.
+    match e.kind {
+        1 => .Some(.Woken)
+        2 => .Some(.RedrawRequested)
+        3 => .Some(.CloseRequested)
+        4 => .Some(.QuitRequested)
+        5 => .Some(.SurfaceResized { width: e.width, height: e.height, scale_factor: e.scale })
+        6 => .Some(.ScaleFactorChanged { width: e.width, height: e.height, scale_factor: e.scale })
+        7 => .Some(.Focused(on))
+        8 => .Some(.Occluded(on))
+        9 => .Some(.ThemeChanged(if on { .Dark } else { .Light }))
+        10 => .Some(.PointerMoved { x, y })
+        11 => .Some(.PointerEntered { x, y })
+        12 => .Some(.PointerLeft { x, y })
+        13 => {
+            let button: MouseButton = match e.code { 0 => .Left, 1 => .Right, 2 => .Middle, 3 => .Back, 4 => .Forward, n => .Other(n.to_u32()) }
+            .Some(.PointerButton { state: if on { .Pressed } else { .Released }, button, x, y, clicks: 1, activation: false })
+        }
+        14 => {
+            let delta: MouseScrollDelta = if on { .PointDelta(e.dx, e.dy) } else { .LineDelta(e.dx, e.dy) }
+            .Some(.MouseWheel { delta, phase: .Moved, source: if on { .Finger } else { .Wheel }, x, y })
+        }
+        15 => .Some(.PinchGesture { delta: e.dx, phase: .Moved, x, y })
+        16 => .Some(.KeyboardInput(native_key(e.code.to_u32(), native_string(e.text_len), on, e.repeat != 0)))
+        17 => .Some(.ModifiersChanged(ModifiersState.from_bits(e.mods)))
+        18 => {
+            let text = native_string(e.text_len)
+            let end = text.len()
+            .Some(.Ime(.Preedit(move text, .Some((end, end)))))
+        }
+        19 => .Some(.Ime(.Commit(native_string(e.text_len))))
+        20 => .Some(.FilesHovered { x, y, count: e.count })
+        21 => .Some(.FilesHoverLeft)
+        22 => .Some(.FilesDropped { x, y, paths: split_paths(native_text(e.text_len).view_of()) })
+        23 => .Some(.DialogClosed { token: e.token, path: if on { .Some(native_string(e.text_len)) } else { .None } })
+        // Of a newer half in C than this one.
+        _ => .Some(.Woken)
+    }
+}
+
+fn native_copy(kind: i32, bytes: [u8], first: bool) -> bool needs { Kit } { Kit.nw_copy(kind, bytes, if first { 1 } else { 0 }) != 0 }
+fn native_paste(kind: i32, most: u64) -> Option<Vec<u8>> needs { Kit } {
+    let n = Kit.nw_paste(kind, most)
+    if n == 0 || n == TOO_MUCH { .None } else { .Some(native_text(n)) }
+}
+/// Pasted text or cards may be long, but not without end.
+const MOST_PASTED: u64 = 256 * 1024 * 1024
+fn native_paste_text(kind: i32) -> Option<str> needs { Kit } {
+    let Some(bytes) = native_paste(kind, MOST_PASTED) else { return .None }
+    .Some(std.text.from_utf8_lossy(bytes.view_of()))
+}
+
+/// Shows a frame that the CPU has drawn: `w * h` px of blue, green, red and alpha.
+pub fn present_pixels(px: [u8], w: u32, h: u32) needs { Sys } { if !(std.os.target() is .MacOs) { Kit.nw_present(px, w, h) } }
+
+/// A key by its Linux number, which `native/windows.c` uses too. `text` is what it types, without Ctrl.
+fn native_key(code: u32, text: str, pressed: bool, repeat: bool) -> KeyEvent {
+    let known = linux_key(code)
+    let logical: Key = .Unidentified(code)
+    if known is .Some(k) && named_key(k) is .Some(name) { logical = .Named(name) } else if !text.is_empty() { logical = .Character(text.clone()) }
+    if known is .Some(.Space) { logical = .Character(" ") }
+    KeyEvent {
+        physical_key: match known { .Some(k) => .Code(k), .None => .Unidentified(code) },
+        text: if pressed { key_text(logical) } else { .None },
+        logical_key: move logical,
+        state: if pressed { .Pressed } else { .Released },
+        repeat,
+    }
+}
+
+/// `linux/input-event-codes.h`.
+fn linux_key(code: u32) -> Option<KeyCode> {
+    let first: [KeyCode; 88] = [
+        .Escape, .Digit1, .Digit2, .Digit3, .Digit4, .Digit5, .Digit6, .Digit7, .Digit8, .Digit9, .Digit0, .Minus, .Equal, .Backspace,
+        .Tab, .KeyQ, .KeyW, .KeyE, .KeyR, .KeyT, .KeyY, .KeyU, .KeyI, .KeyO, .KeyP, .BracketLeft, .BracketRight, .Enter, .ControlLeft,
+        .KeyA, .KeyS, .KeyD, .KeyF, .KeyG, .KeyH, .KeyJ, .KeyK, .KeyL, .Semicolon, .Quote, .Backquote, .ShiftLeft, .Backslash,
+        .KeyZ, .KeyX, .KeyC, .KeyV, .KeyB, .KeyN, .KeyM, .Comma, .Period, .Slash, .ShiftRight, .NumpadMultiply, .AltLeft, .Space,
+        .CapsLock, .F1, .F2, .F3, .F4, .F5, .F6, .F7, .F8, .F9, .F10, .NumLock, .Fn, .Numpad7, .Numpad8, .Numpad9, .NumpadSubtract,
+        .Numpad4, .Numpad5, .Numpad6, .NumpadAdd, .Numpad1, .Numpad2, .Numpad3, .Numpad0, .NumpadDecimal, .Fn, .Fn, .IntlBackslash, .F11, .F12,
+    ]
+    // Scroll Lock and two numbers without a key.
+    if code is 70 | 84 | 85 { return .None }
+    if code >= 1 && code <= 88 { return .Some(first[code.to_u64() - 1]) }
+    match code {
+        89 => .Some(.IntlRo)
+        96 => .Some(.NumpadEnter)
+        97 => .Some(.ControlRight)
+        98 => .Some(.NumpadDivide)
+        100 => .Some(.AltRight)
+        102 => .Some(.Home)
+        103 => .Some(.ArrowUp)
+        104 => .Some(.PageUp)
+        105 => .Some(.ArrowLeft)
+        106 => .Some(.ArrowRight)
+        107 => .Some(.End)
+        108 => .Some(.ArrowDown)
+        109 => .Some(.PageDown)
+        110 => .Some(.Insert)
+        111 => .Some(.Delete)
+        113 => .Some(.AudioVolumeMute)
+        114 => .Some(.AudioVolumeDown)
+        115 => .Some(.AudioVolumeUp)
+        116 => .Some(.Power)
+        117 => .Some(.NumpadEqual)
+        121 => .Some(.NumpadComma)
+        124 => .Some(.IntlYen)
+        125 => .Some(.MetaLeft)
+        126 => .Some(.MetaRight)
+        127 => .Some(.ContextMenu)
+        183 => .Some(.F13)
+        184 => .Some(.F14)
+        185 => .Some(.F15)
+        186 => .Some(.F16)
+        187 => .Some(.F17)
+        188 => .Some(.F18)
+        189 => .Some(.F19)
+        190 => .Some(.F20)
+        191 => .Some(.F21)
+        192 => .Some(.F22)
+        193 => .Some(.F23)
+        194 => .Some(.F24)
+        _ => .None
+    }
+}
