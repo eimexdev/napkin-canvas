@@ -184,11 +184,12 @@ pub fn ink_rgb(color: model.InkColor, dark: bool) -> gfx.Color {
 
 /// UI families in preference order. `SF Pro*` only exist when the person installed them; the
 /// system UI face itself is registered as `System Font` / `.AppleSystemUIFont`.
-priv const UI_FAMILIES: [str; 10] = [
+priv const UI_FAMILIES: [str; 11] = [
     "SF Pro Text",
     "SF Pro",
     "System Font",
     ".AppleSystemUIFont",
+    "Segoe UI",
     "Helvetica Neue",
     "Arial",
     "Helvetica",
@@ -196,7 +197,7 @@ priv const UI_FAMILIES: [str; 10] = [
     "DejaVu Sans",
     "Liberation Sans",
 ]
-priv const MONO_FAMILIES: [str; 8] = ["SF Mono", ".SF NS Mono", "Menlo", "Monaco", "Courier New", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono"]
+priv const MONO_FAMILIES: [str; 9] = ["SF Mono", ".SF NS Mono", "Menlo", "Monaco", "Consolas", "Courier New", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono"]
 priv const SERIF_FAMILIES: [str; 7] = ["Georgia", "New York", "Times New Roman", "Times", "Noto Serif", "DejaVu Serif", "Liberation Serif"]
 
 /// Characters every chrome font must map to real glyphs (Latin, Cyrillic, digits, punctuation).
