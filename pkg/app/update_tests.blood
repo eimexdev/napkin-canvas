@@ -101,7 +101,7 @@ test "nothing is downloaded without encryption" {
 test "an app goes over itself, or where the installer puts it" {
     provide { std.sys.Host } {
         let own: Option<str> = .Some("/Users/ada/Downloads/Napkin Canvas 2.app")
-        provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/ada")])?) } {
+        provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/ada"), ("USERPROFILE", "/Users/ada")])?) } {
             assert places_for(own) == ["/Users/ada/Downloads/Napkin Canvas 2.app", "/Applications/Napkin Canvas.app", "/Users/ada/Applications/Napkin Canvas.app"]
             assert places_for(.None) == ["/Applications/Napkin Canvas.app", "/Users/ada/Applications/Napkin Canvas.app"]
         }

@@ -177,6 +177,8 @@ test "discovery respects depth, hidden and ignored directories" {
 }
 
 test "symlinked artboards are discovered, symlinked directories are not followed" {
+    // Not every account may make links there: `tools/windows_app.py` tries them.
+    if std.os.target() is .Windows { return }
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         std.r#test.with_temp_dir("watch-links", { dir: str =>
             let root: str = temp_root(dir)?
@@ -228,7 +230,8 @@ test "titles and viewports are extracted" {
 }
 
 test "linked assets cover HTML and CSS references" {
-    let html: str = "<!doctype html>\n<html><head>\n  <link rel=\"stylesheet\" href=\"../tokens.css?v=3\">\n  <link rel=\"icon\" href=\"https://cdn.example.com/favicon.ico\">\n  <link rel=\"preload\" href=\"//cdn.example.com/font.woff2\">\n  <style>\n    @import url(\"./theme.css\");\n    @import 'print.css' print;\n    .hero { background: url(img/hero%20shot.png) no-repeat; }\n    .x { background: url(data:image/png;base64,AAAA); }\n  </style>\n  <!-- <img src=\"commented-out.png\"> -->\n  <script>const s = \"<img src='in-script.png'>\";</script>\n</head><body style=\"background-image: url('bg.svg#frag')\">\n  <img src=\"./img/logo.svg\" srcset=\"img/logo@2x.png 2x, img/logo@3x.png 3x\">\n  <img src=unquoted.png alt=x>\n  <svg><use href=\"#local-symbol\"/><use xlink:href=\"sprite.svg#icon\"/></svg>\n  <a href=\"02.html\">next</a>\n  <img src=\"/abs/shared.png\"><img src=\"file:///opt/brand/mark.png\">\n  <img src=\"mailto:x@y.z\"><img src=\"./img/logo.svg\">\n</body></html>"
+    let (disk, own) = if std.os.target() is .Windows { ("/C:", "C:") } else { ("", "") }
+    let html: str = "<!doctype html>\n<html><head>\n  <link rel=\"stylesheet\" href=\"../tokens.css?v=3\">\n  <link rel=\"icon\" href=\"https://cdn.example.com/favicon.ico\">\n  <link rel=\"preload\" href=\"//cdn.example.com/font.woff2\">\n  <style>\n    @import url(\"./theme.css\");\n    @import 'print.css' print;\n    .hero { background: url(img/hero%20shot.png) no-repeat; }\n    .x { background: url(data:image/png;base64,AAAA); }\n  </style>\n  <!-- <img src=\"commented-out.png\"> -->\n  <script>const s = \"<img src='in-script.png'>\";</script>\n</head><body style=\"background-image: url('bg.svg#frag')\">\n  <img src=\"./img/logo.svg\" srcset=\"img/logo@2x.png 2x, img/logo@3x.png 3x\">\n  <img src=unquoted.png alt=x>\n  <svg><use href=\"#local-symbol\"/><use xlink:href=\"sprite.svg#icon\"/></svg>\n  <a href=\"02.html\">next</a>\n  <img src=\"/abs/shared.png\"><img src=\"file://$disk/opt/brand/mark.png\">\n  <img src=\"mailto:x@y.z\"><img src=\"./img/logo.svg\">\n</body></html>"
     assert extract_linked_assets("/deck/slides/01.html", html) == [
         "/deck/tokens.css",
         "/deck/slides/theme.css",
@@ -241,7 +244,7 @@ test "linked assets cover HTML and CSS references" {
         "/deck/slides/unquoted.png",
         "/deck/slides/sprite.svg",
         "/abs/shared.png",
-        "/opt/brand/mark.png",
+        "$own/opt/brand/mark.png",
     ]
 
     let css: str = "@import url(fonts.css);\n@font-face { src: url('../fonts/Inter.woff2') }\n/* url(ignored.png) */ .a { background: url(\"bg.png\") }"
@@ -568,6 +571,11 @@ test "a bell rings for a saved file, for a call, and not by itself" {
             let dirs: Set<str> = Set.new()
             let _ = dirs.insert(root.clone())
             let _ = bell.follow(dirs)
+            if std.os.target() is .Windows {
+                // Nothing rings there: whoever waits looks again every tenth of a second.
+                assert bell.is_deaf() && !bell.wait(10000)
+                return
+            }
             assert !bell.is_deaf()
             // FSEvents may still tell of the file made before.
             while bell.wait(200) {}

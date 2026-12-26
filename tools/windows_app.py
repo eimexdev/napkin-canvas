@@ -159,6 +159,8 @@ def server(s):
             code, got = post(url, "artboard.create", {"title": "x", "body": "x", "path": path})
             check(f"artboard.create refuses {path}", 400 <= code < 500, (code, got))
 
+        links(s, url)
+
         def revision():
             for b in post(url, "artboard.list", {})[1].get("artboards", []):
                 if b["path"].endswith("neu.html"):
@@ -202,6 +204,30 @@ def server(s):
             p.kill()
         log.close()
         print((s.out / "serve.log").read_text("utf-8", "replace"))
+
+
+def links(s, url):
+    """A junction, which any account can make, and links to a file and a folder."""
+    out = s.dir / "outside"
+    out.mkdir()
+    (out / "secret.html").write_text("<p>secret", encoding="utf-8")
+    for name, how in {"way": "/J", "folder": "/D", "link.html": ""}.items():
+        target = out / "secret.html" if name == "link.html" else out
+        subprocess.run(f'mklink {how} "{s.deck / name}" "{target}"', shell=True, capture_output=True)
+    for name in ["way/secret.html", "folder/secret.html", "link.html", "WAY\\secret.html"]:
+        if not (s.deck / name).exists():
+            print("      no link for", name)
+            continue
+        for op, body in [("file.read", {}), ("file.write", {"content": "x"})]:
+            code, got = post(url, op, dict(body, path=name))
+            check(f"{op} refuses {name}, a link out of the folder", 400 <= code < 500, (code, got))
+    code, got = post(url, "artboard.create", {"title": "x", "body": "x", "path": "way/new.html"})
+    check("artboard.create refuses a new file behind a junction", 400 <= code < 500 and not (out / "new.html").exists(), (code, got))
+    page = s.deck / "frames.html"
+    page.write_text("<iframe src='way/secret.html'></iframe><iframe src='link.html'></iframe>", encoding="utf-8")
+    code, said, err = s.run("inspect", page)
+    check("a frame shows nothing behind a link", code == 0 and said.count("only files in the folder of its board") == 2, said[-600:] + err)
+    page.unlink()
 
 
 def behind(s):

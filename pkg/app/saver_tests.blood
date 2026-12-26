@@ -3,6 +3,14 @@ namespace app
 priv fn allow(file: str, mode: str) -> bool needs { std.sys.Process } {
     let cmd = std.sys.command("/bin/chmod")
     cmd.args = [mode.clone(), file.clone()]
+    if std.os.target() is .Windows {
+        cmd = std.sys.command("icacls.exe")
+        cmd.args = match mode {
+            "000" => [file.clone(), "/deny", "*S-1-1-0:(RD)"]
+            "555" => [file.clone(), "/deny", "*S-1-1-0:(WD,AD)"]
+            _ => [file.clone(), "/remove:d", "*S-1-1-0"]
+        }
+    }
     try { std.sys.Process.run(cmd)? } catch { _ => return false }
     true
 }

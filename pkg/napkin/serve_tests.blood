@@ -12,11 +12,12 @@ test "serve defaults and folders" {
         assert deck.port == 0
         let config = server_config(deck)?
         let folder = canonical("examples/demo-deck")?
-        assert folder.starts_with("/") && folder.ends_with("/examples/demo-deck")
+        assert model.is_absolute(folder) && folder.ends_with("/examples/demo-deck")
         assert config.workspace_dir == .Some(folder.clone()) && config.data_dir == std.path.join(folder, ".canvas-data")
         assert config.default_project == "demo"
 
-        assert server_config(ServeArgs { data_dir: .Some("/tmp/canvas") })?.data_dir == "/tmp/canvas"
+        let data = if std.os.target() is .Windows { "C:/canvas" } else { "/tmp/canvas" }
+        assert server_config(ServeArgs { data_dir: .Some(data.clone()) })?.data_dir == data
         assert (try server_config(ServeArgs { dir: .Some("/definitely/not/here"), port: 0 })) is .Err(_)
     }
 }

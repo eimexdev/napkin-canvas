@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, windows-port]
   pull_request:
 
 concurrency:
@@ -62,6 +62,53 @@ jobs:
         with:
           name: shots-${{ matrix.name }}
           path: ${{ runner.temp }}/*.p*
+          if-no-files-found: ignore
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, part: app }
+          - { name: Windows tests 1, part: 0 }
+          - { name: Windows tests 2, part: 1 }
+          - { name: Windows tests 3, part: 2 }
+          - { name: Windows tests 4, part: 3 }
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Blood
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path workspace.blood -Pattern 'toolchain: "(.*)"').Matches[0].Groups[1].Value
+          Invoke-WebRequest https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.ps1 -OutFile "$env:RUNNER_TEMP/install.ps1"
+          pwsh -File "$env:RUNNER_TEMP/install.ps1" -Version $version
+          (Get-ChildItem "$env:LOCALAPPDATA/Programs/Blood" -Recurse -Filter blood.exe | Select-Object -First 1).DirectoryName | Out-File -Append $env:GITHUB_PATH
+      - run: blood pkg fetch
+      - name: Tests
+        if: matrix.part != 'app'
+        run: scripts/test.sh $(ls pkg | awk 'NR % 4 == ${{ matrix.part }}')
+      - if: matrix.part == 'app'
+        run: blood check
+      - if: matrix.part == 'app'
+        run: mkdir -p target/release && blood build --release pkg/napkin -o target/release/napkin.exe
+      - name: The commands
+        if: matrix.part == 'app'
+        run: python -I tools/windows_app.py commands "$RUNNER_TEMP/out/commands"
+      - name: The server
+        if: matrix.part == 'app'
+        run: python -I tools/windows_app.py server "$RUNNER_TEMP/out/server"
+      - name: The window on Windows
+        if: matrix.part == 'app'
+        run: python -I tools/windows_app.py window "$RUNNER_TEMP/out/window"
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.part == 'app'
+        with:
+          name: shots-Windows
+          path: ${{ runner.temp }}/out
           if-no-files-found: ignore
 
   docker:
