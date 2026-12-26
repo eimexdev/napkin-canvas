@@ -1,6 +1,6 @@
 # Napkin Canvas Architecture
 
-A native canvas for HTML artboards, written in [Blood](https://blood-lang.org). One program holds the app for macOS and Linux, a headless server, an MCP bridge and the file commands. It has its own HTML and CSS engine; there is no browser and no JavaScript runtime in it.
+A native canvas for HTML artboards, written in [Blood](https://blood-lang.org). One program holds the app for macOS, Linux and Windows, a headless server, an MCP bridge and the file commands. It has its own HTML and CSS engine; there is no browser and no JavaScript runtime in it.
 
 ## Core design principles
 
@@ -40,7 +40,7 @@ From the bottom up. A package may use only those above it in this table.
 | `fontfiles` | Where the system keeps its font files |
 | `ras` | Turns `gfx` drawings into pixels on the CPU: screenshots, previews, the pictures in PDFs, and what `gpu` cannot draw |
 | `sk` | What the system is asked for, as above, and images that threads share and count |
-| `mac` | The window. On macOS AppKit and Metal, as above, and `ImageIo`, which reads the files of image cards, HEIC, AVIF and TIFF among them. On Linux X11, in C behind a small interface (`native/window.h`) and loaded when a window is opened, so that a server needs none of it. There a frame is drawn by `ras` and handed over as pixels, and `pix` reads the pictures |
+| `mac` | The window. On macOS AppKit and Metal, as above, and `ImageIo`, which reads the files of image cards, HEIC, AVIF and TIFF among them. On Linux X11, in C behind a small interface (`native/window.h`) and loaded when a window is opened, so that a server needs none of it. There a frame is drawn by `ras` and handed over as pixels, and `pix` reads the pictures. On Windows Win32 is behind the same interface (`native/windows.c`), GDI shows the pixels, and the system reads the pictures |
 | `txt` | Lines of text: fonts and fallback, bidirectional text, line breaking, inline boxes and decorations |
 | `shot` | Pictures as pixels: which photos, fonts and glyphs `ras` needs for one, and what it keeps for the next |
 | `layout` | Boxes: block, float, inline, flex, grid, table, columns, positioned, formulas, and scroll areas |
