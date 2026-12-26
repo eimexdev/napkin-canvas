@@ -10,6 +10,8 @@ struct Post {
     headers: Vec<(str, str)>
     body: str
     seconds: u64
+    /// Only of a request to this machine.
+    method: str = "POST"
 }
 
 struct Answer {
@@ -83,7 +85,7 @@ fn exchange(fd: std.os.Fd, call: Post, deadline: u64) -> Answer
     fails { PostError }
 {
     let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(call.body.len() + 512)
-    out.push_str("POST ${call.url.path}${call.url.query} HTTP/1.1\r\nhost: ${call.url.authority()}\r\naccept: */*\r\nconnection: close\r\n")
+    out.push_str("${call.method} ${call.url.path}${call.url.query} HTTP/1.1\r\nhost: ${call.url.authority()}\r\naccept: */*\r\nconnection: close\r\n")
     let authorized = false
     for header in call.headers {
         if header.0 == "authorization" { authorized = true }

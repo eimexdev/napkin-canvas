@@ -132,7 +132,7 @@ fn normalize_optional(value: Option<str>) -> Option<str> {
 }
 
 fn run_api(args: ApiArgs)
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process }
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process, Sys }
     fails { Failure }
 {
     let op = normalize_op(args.op)?
@@ -141,7 +141,8 @@ fn run_api(args: ApiArgs)
         return
     }
     let body = read_body(args.body)?
-    let (at, named) = web.split_query(args.url, "board")
+    let server = if args.dir is .Some(dir) { server_for(dir)? } else { args.url.clone() }
+    let (at, named) = web.split_query(server, "board")
     let url = api_url(at, op, args.project)?
     if normalize_optional(args.board) is .Some(board) { named = .Some(board) }
     if named is .Some(board) { url.query.push("&board=${form_encoded(board)}") }
@@ -151,7 +152,7 @@ fn run_api(args: ApiArgs)
     if normalize_optional(args.token) is .Some(token) { headers.push(("authorization", "Bearer $token")) }
     let call = Post { url: url.clone(), headers: move headers, body: std.json.encode(body), seconds }
     let answer = try { post(call)? } catch {
-        PostError.Connect => fail failure("cannot reach the canvas server at ${args.url} — start it with `napkin serve` or `napkin open`, or pass --url / NAPKIN_URL")
+        PostError.Connect => fail failure("cannot reach the canvas server at $server — start it with `napkin serve` or `napkin open`, pass --url / NAPKIN_URL, or name the folder with --dir")
         PostError.Timeout => fail failure("`$op` timed out after ${seconds}s")
         PostError.Broken(why) => fail failure("request to ${url.shown()} failed: $why for url (${url.shown()})")
     }
