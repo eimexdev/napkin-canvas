@@ -287,6 +287,12 @@ fn api_command() -> Command {
     ])
 }
 
+fn guide_command() -> Command {
+    command("guide", "GuideArgs", "Print a guide for agents on designing well, or the list of guides", [
+        positional("topic", "TOPIC", "Guide to print, e.g. start, brief, slides, review [default: the list]", .Text, false),
+    ])
+}
+
 fn bench_command() -> Command {
     let deck = option("deck", "DECK", "Deck folder whose artboards are benchmarked", .Path)
     let slides = option("slides", "SLIDES", "Deck size to simulate: the deck's slides are tiled in memory up to this many", .Slides)
@@ -334,6 +340,7 @@ pub fn program() -> Command {
             inspect_command(),
             patch_command(),
             api_command(),
+            guide_command(),
             bench_command(),
             update_command(),
             help_command(),

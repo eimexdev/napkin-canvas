@@ -38,6 +38,7 @@ fn run(wanted: Request) needs { app.AppHost, std.sys.Dns, std.sys.FsSys, std.sys
         .Patch(args) => run_patch(args)?
         .Api(args) => run_api(args)?
         .Bench(args) => run_bench(args)?
+        .Guide(args) => run_guide(args)?
         .Update(args) => run_update(args)?
     }
 }

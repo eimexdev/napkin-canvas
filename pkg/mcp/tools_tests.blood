@@ -1,14 +1,14 @@
 namespace mcp
 
 /// Operations `canvas-server` implements (ARCHITECTURE.md); `selection.set` is human-only.
-priv const SERVER_OPS: [str; 39] = [
+priv const SERVER_OPS: [str; 40] = [
     "boards.list", "board.use",
     "board.get", "card.add", "card.update", "card.delete", "connect", "disconnect", "board.restore", "show", "draw",
     "mentions", "mention.reply", "mention.done", "mention.wait", "artboard.list", "artboard.open", "artboard.create",
     "artboard.duplicate", "artboard.inspect", "artboard.tree", "artboard.patch", "artboard.shot", "export.pdf",
     "fonts.list", "font.install", "projects.list", "projects.create", "file.read", "file.write", "selection.get",
     "selection.set", "agent.join", "agent.cursor", "agent.claim", "agent.release", "agent.broadcast", "agents.list",
-    "events.wait",
+    "events.wait", "guide.get",
 ]
 
 priv fn is_server_op(op: str) -> bool {
@@ -28,7 +28,7 @@ priv fn find_tool(tools: Vec<std.json.Value>, name: str) -> std.json.Value needs
 
 test "tools_list_is_valid" {
     let tools = tool_definitions()
-    assert tools.len() == 38
+    assert tools.len() == 39
     assert tools.len() == TOOL_OPS.len()
     let names: Vec<str> = []
     for tool in tools {
@@ -66,25 +66,25 @@ test "tools_list_is_valid" {
         // An empty call is valid exactly when nothing is required.
         assert (validate_arguments(name, j("{}")) is .Ok(_)) == (required.len() == 0)
     }
-    let ops: [(str, str); 17] = [
+    let ops: [(str, str); 18] = [
         ("artboard_list", "artboard.list"), ("artboard_create", "artboard.create"),
         ("artboard_duplicate", "artboard.duplicate"), ("artboard_tree", "artboard.tree"),
         ("artboard_shot", "artboard.shot"), ("export_pdf", "export.pdf"), ("fonts_list", "fonts.list"),
         ("font_install", "font.install"), ("projects_list", "projects.list"), ("project_create", "projects.create"),
         ("file_read", "file.read"), ("file_write", "file.write"), ("selection_get", "selection.get"),
         ("agent_claim", "agent.claim"), ("mention_wait", "mention.wait"), ("events_wait", "events.wait"),
-        ("mentions", "mentions"),
+        ("mentions", "mentions"), ("guide_get", "guide.get"),
     ]
     for pair in ops {
         assert tool_to_op(pair.0) == .Some(pair.1.clone())
     }
-    let hints: [(str, str, bool); 11] = [
+    let hints: [(str, str, bool); 12] = [
         ("artboard_tree", "readOnlyHint", true), ("fonts_list", "readOnlyHint", true),
         ("artboard_create", "readOnlyHint", false), ("artboard_duplicate", "readOnlyHint", false),
         ("font_install", "readOnlyHint", false), ("font_install", "idempotentHint", true),
         ("projects_list", "readOnlyHint", true), ("project_create", "readOnlyHint", false),
         ("file_read", "readOnlyHint", true), ("file_write", "readOnlyHint", false),
-        ("file_write", "idempotentHint", true),
+        ("file_write", "idempotentHint", true), ("guide_get", "readOnlyHint", true),
     ]
     for hint in hints {
         let found = at(find_tool(tools, hint.0), "annotations.${hint.1}").as_bool()
@@ -100,8 +100,26 @@ test "tools_list_is_valid" {
     assert tool_to_op("") is .None
 }
 
+test "descriptions_send_agents_to_guides_that_exist" {
+    let tools = tool_definitions()
+    // The tool, and the guide its description names.
+    let pointers: [(str, str); 11] = [
+        ("guide_get", "start"), ("artboard_create", "brief"), ("artboard_create", "phone-screen"), ("show", "responsive"),
+        ("artboard_patch", "tokens"), ("artboard_shot", "review"), ("export_pdf", "pdf"), ("font_install", "typography"),
+        ("selection_get", "feedback"), ("agents_list", "teamwork"), ("board_get", "guides"),
+    ]
+    for one in pointers {
+        assert str_at(find_tool(tools, one.0), "description").contains(one.1)
+        assert one.1 == "guides" || guides.find(one.1).is_some()
+    }
+    let topic = str_at(find_tool(tools, "guide_get"), "inputSchema.properties.topic.description")
+    for guide in guides.GUIDES { assert topic.contains(guide.topic) }
+    // Clients load these in every session, and some cut a description that is longer.
+    for tool in tools { assert str_at(tool, "description").len() < 2_048 }
+}
+
 test "schema_checker_accepts_valid_calls" {
-    let calls: [(str, str); 23] = [
+    let calls: [(str, str); 25] = [
         ("card_add", r#"{"kind":"artboard","htmlPath":"deck/01.html","viewport":"slide"}"#),
         ("card_add", r#"{"kind":"ink","points":[0,0,10,10],"ink":"pen","color":"red"}"#),
         ("show", r#"{"items":[{"path":"a.html","sizes":["phone",[1440,900]]}],"sequence":true}"#),
@@ -125,6 +143,8 @@ test "schema_checker_accepts_valid_calls" {
         ("file_write", r#"{"path":"tokens.css","content":":root { --bg: #fff; }"}"#),
         ("file_write", r#"{"path":"assets/dot.png","content":"iVBORw0KGgo=","encoding":"base64"}"#),
         ("file_write", r#"{"path":"empty.css","content":""}"#),
+        ("guide_get", "{}"),
+        ("guide_get", r#"{"topic":"phone-screen","agent":"Codex-2"}"#),
     ]
     for one in calls {
         let refusal = ""

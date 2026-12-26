@@ -13,13 +13,14 @@ test "initialize_handshake" {
         assert at(response, "result.capabilities.tools").is_object()
         let instructions = str_at(response, "result.instructions")
         for needle in [
-            ".html", "right after each save", "agent_join", "agent_claim", "selection_get", "artboard_shot", "artboard_tree",
-            "artboard_create", "artboard_duplicate", "fonts_list", "font_install", "NAPKIN_TOKEN", "file_read",
-            "file_write", "projects_list", "project_create", "overflows", "netFailures", "recipes/", "backdrop-filter",
-            "mix-blend-mode", "agent_broadcast", "mention_wait", "events_wait", "http://127.0.0.1:9",
+            ".html", "on every save", "guide_get {topic: \"start\"}", "agent_join", "board_get", "selection_get", "guide brief", "guide review",
+            "artboard_create", "artboard_patch", "artboard_shot", "file_write", "font_install", "overflows", "netFailures", "agent_claim",
+            "agent_release", "mentions", "mention_reply", "mention_done", "mention_wait", "board_use", "http://127.0.0.1:9",
         ] {
             assert instructions.contains(needle)
         }
+        // Every session loads them, and some clients cut what is longer.
+        assert instructions.len() < 2_048
         // Unknown protocol versions are answered with the latest supported one.
         let response = mcp.handle(j(r#"{"jsonrpc":"2.0","id":"init-2","method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#)) ?? .Null
         assert str_at(response, "id") == "init-2"
@@ -244,7 +245,7 @@ test "stdio_loop_parse_error_and_order" {
             assert str_at(messages[0], "result.protocolVersion") == "2025-03-26"
             assert at(messages[1], "id").is_null()
             assert error_code(messages[1]) == PARSE_ERROR && error_code(messages[1]) == -32700
-            assert at(messages[2], "result.tools").len() == 38
+            assert at(messages[2], "result.tools").len() == TOOL_OPS.len()
             assert at(messages[3], "id").as_i64() == .Some(3)
             assert error_code(messages[3]) == -32602
         }
@@ -327,5 +328,24 @@ test "cancelled_calls_get_no_response" {
             assert messages.len() == 1
             assert at(messages[0], "id").as_i64() == .Some(22)
         }
+    }
+}
+
+test "guides_need_no_canvas_server" {
+    provide { std.sys.Host } {
+        // Nothing listens at this address.
+        let mcp = server()
+        let list = mcp.handle(call_json(1, "guide_get", "{}")) ?? .Null
+        assert at(list, "result.isError").as_bool() == .Some(false)
+        for guide in guides.GUIDES { assert result_text(list).contains(guide.topic) && result_text(list).contains(guide.when) }
+
+        // The text itself, not wrapped in JSON.
+        let one = mcp.handle(call_json(2, "guide_get", r#"{"topic":"review","agent":"Fable"}"#)) ?? .Null
+        assert at(one, "result.isError").as_bool() == .Some(false)
+        assert result_text(one).starts_with("# Review\n")
+
+        let none = mcp.handle(call_json(3, "guide_get", r#"{"topic":"shaders"}"#)) ?? .Null
+        assert at(none, "result.isError").as_bool() == .Some(true)
+        assert result_text(none).contains("`shaders`") && result_text(none).contains("phone-screen")
     }
 }

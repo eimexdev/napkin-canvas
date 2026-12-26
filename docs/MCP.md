@@ -4,6 +4,7 @@ This page is for the person who connects an agent, and for scripts. What an agen
 
 - [Settings](#settings)
 - [All tools](#all-tools)
+- [Guides](#guides)
 - [Several agents on one board](#several-agents-on-one-board)
 - [HTTP API](#http-api)
 
@@ -85,6 +86,7 @@ Good to know:
 
 | Group | Tools |
 |---|---|
+| Guides | `guide_get` |
 | Open boards | `boards_list`, `board_use` |
 | Board | `board_get`, `card_add`, `card_update`, `card_delete`, `connect`, `disconnect`, `board_restore`, `show`, `draw` |
 | Artboards | `artboard_list`, `artboard_open`, `artboard_create`, `artboard_duplicate`, `artboard_inspect`, `artboard_tree`, `artboard_patch`, `artboard_shot`, `export_pdf` |
@@ -93,6 +95,26 @@ Good to know:
 | Working together | `selection_get`, `agents_list`, `agent_join`, `agent_cursor`, `agent_claim`, `agent_release`, `agent_broadcast`, `mentions`, `mention_reply`, `mention_done`, `mention_wait`, `events_wait` |
 
 `napkin api OP --fields` prints what a tool takes, for example `napkin api artboard_shot --fields`. It needs no server.
+
+## Guides
+
+What an agent needs in every session is short, because it is loaded every time: the rules that the server sends when an agent connects, and the descriptions of the tools. Everything else is in guides that the agent reads when it needs them. The rules tell it to begin with `start`, and descriptions name the guide for what they do.
+
+| Topic | What it is about |
+|---|---|
+| `start` | The way of working on a board, from the first look to the summary |
+| `brief` | Audience, direction, palette and type in words, before the first file |
+| `typography`, `layout` | Fonts that are really there, sizes that work, rows that line up, content that is real |
+| `slides`, `phone-screen`, `responsive`, `pdf` | One format each. `phone-screen` has a status bar to paste |
+| `tokens` | Shared colours and parts, and at which level to make a change |
+| `images`, `charts` | Pictures and data in a page that runs no script |
+| `review` | What to measure and what to look at, after every section |
+| `feedback`, `teamwork` | Selection, notes and marks of the person; several agents at once |
+| `import`, `handoff` | From Figma, a live page or code to the board, and from the board to an app |
+
+`guide_get` without a topic gives the list, and so does one with a topic that does not exist. The bridge answers from its own copy, so it works before a board is open. In a shell it is `napkin guide` and `napkin guide TOPIC`, and over HTTP `guide.get`. `board_get` has a field `guides` with those that fit the board and why, for example `{"topic": "phone-screen", "why": "1C is 390 px wide"}`.
+
+The texts are in [`pkg/guides/text`](../pkg/guides/text). After changing one, run `python3 tools/guide_files.py`.
 
 ## Several agents on one board
 

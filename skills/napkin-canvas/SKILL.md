@@ -19,13 +19,36 @@ Use it for **any** visual artifact: UI screens, landing pages, slides and decks,
 
 ---
 
+## Read a Guide First
+
+The program carries short guides on designing well on a board, about 400 words each. Read `start` once per session, then the ones for the job.
+
+```bash
+napkin guide            # the list, with when to read each
+napkin guide start      # no server needed; over MCP: guide_get {topic: "start"}
+```
+
+| When | Guide |
+|---|---|
+| Nobody gave you a style | `brief`: audience, direction, palette and type, posted in the chat before the first file |
+| Building | `typography`, `layout`, `images`, `charts`, `tokens` (shared values and parts) |
+| A format | `slides`, `phone-screen` (with a status bar to paste), `responsive`, `pdf` |
+| After every section, and before you are done | `review` |
+| The person points, tags or marks; other agents are here | `feedback`, `teamwork` |
+| A design comes from or goes to somewhere else | `import`, `handoff` |
+
+`board_get` lists the guides that fit the board, each with the reason.
+
+---
+
 ## Before You Start: What Trips Agents Up
 
 - **Name a card by its code or its file.** Tools take `cardId`: the code on the card's face (`1A`, `1B`), the artboard's file name (`02-landing.html`), or its id. A name that matches nothing comes back with the list of cards that are there. `agent_claim` and `agent_release` take the same names but call the field `targetId`.
 - **Long answers are cut, and say so.** `artboard_inspect` on a whole artboard returns the first 40 elements without their computed styles (ask with a `selector`, or `styles: true`, to get them), and `fonts_list` the first 60 families (the board's own first). A cut answer has `truncated: true`, the `total`, and a `hint`. Pass `selector`, `query` or `limit` for what you need, or orient with `artboard_tree`. `artboard_shot` with `scale: 0.5` is enough for a first look at a whole slide.
 - **One file per save, then look.** Write an artboard, check that its card is there, look at a shot of it, then start the next. If a card is missing a few seconds after the save, do not save again: read `board_get` and report what you see.
 - **You stay on one board.** The person can have several boards open as tabs. You work on the one that was in front at your first call, whatever they look at later. `boards_list` shows the open ones and which is yours. Call `board_use` (id, name, folder or the address from the menu of a tab) only when you are asked to work elsewhere. If your board was closed, calls say so: ask the person, or go to another. `napkin api` remembers nothing between calls, so pass `--board` (or set `NAPKIN_BOARD`) on each.
-- **MCP is optional.** The tool definitions take roughly 16,000 tokens of context. Every operation is also a shell command (see CLI Fallback below), so an agent short on context can work without the MCP server.
+- **The size belongs to the card.** `canvas-viewport` in the file sets it when the card is made. To change it later, change the file and also call `card_update` with the new `viewport`.
+- **MCP is optional.** The tool definitions take roughly 14,000 tokens of context. Every operation is also a shell command (see CLI Fallback below), so an agent short on context can work without the MCP server.
 
 ---
 
@@ -126,6 +149,7 @@ napkin patch FILE --selector CSS --text "…" [--dry-run]  # Surgical 1-line edi
 napkin mcp [--url http://127.0.0.1:4318] [--agent Name]  # Stdio MCP bridge
 napkin api OP [JSON] [--agent Name] [--board NAME]       # Call any board/artboard op over HTTP (no --board: the tab in front)
 napkin api OP --fields                                   # What OP's JSON body takes (no server needed)
+napkin guide [TOPIC]                                     # Guides on designing well (no server needed)
 ```
 
 `napkin api` ops are the MCP tools with a dot in the name (`agent_cursor` → `agent.cursor`) and take the same fields, in camelCase: `napkin api agent.claim '{"targetId": "1A", "note": "copy pass"}' --agent Claude`.
@@ -148,13 +172,12 @@ Artboards render in Napkin Canvas's own HTML, CSS and SVG engine, which aims at 
 
 ---
 
-## Optional Craft Guidance
+## The Loop
 
-- **Typography:** Check `fonts_list` or install a deliberate pairing via `font_install` rather than leaving unstyled defaults.
-- **Hierarchy & space:** Establish clear scale, strong contrast, and generous margins so elements breathe; avoid cramming content near edges.
-- **Shared tokens:** For multi-artboard sets, put shared colors, spacing, and type scales in one local CSS file so every artboard updates together (adapt `recipes/tokens-*.css` if helpful, or author your own).
-- **Tight feedback loop:**
-  1. Write or generate HTML/CSS/SVG/images with whatever tools work best.
-  2. Run `artboard_inspect` (or `napkin inspect`) and resolve any `overflows` or `netFailures`.
-  3. Inspect `artboard_shot` (or `napkin shot`) visually — crop key areas with `selector` if needed — and refine before finishing.
-  4. When deliverables are ready for print or sharing, generate a vector PDF via `export_pdf` (or `napkin pdf`).
+The guides say how to do each step well.
+
+1. Without a given style, write the brief (`napkin guide brief`) and put its values in one `tokens.css` that every artboard links.
+2. Write the page frame, then one section per save, with whatever tools work best.
+3. Run `artboard_inspect` (or `napkin inspect`) and resolve any `overflows` or `netFailures`.
+4. Look at `artboard_shot` (or `napkin shot`), crop key areas with `selector`, and go through `napkin guide review` before you call it done.
+5. When deliverables are ready for print or sharing, generate a vector PDF via `export_pdf` (or `napkin pdf`).
