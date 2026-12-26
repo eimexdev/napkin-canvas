@@ -33,12 +33,15 @@ priv fn agent_message(program: str, url: str) -> str {
 /// How a terminal can run the program at `exe`: `napkin` when that is what the shell finds in
 /// `path_var`, else its full path, quoted. An app started from the Dock has no `napkin` on its `PATH`.
 priv fn program_for_terminal(exe: str, path_var: str) -> str needs { std.sys.Fs } {
-    for dir in std.text.split(path_var, ":") {
-        let candidate = std.path.join(dir, "napkin")
+    let windows = std.os.target() is .Windows
+    for dir in std.text.split(path_var, if windows { ";" } else { ":" }) {
+        let candidate = if windows { "${model.slashed(dir)}/napkin.exe" } else { std.path.join(dir, "napkin") }
         if !is_file(candidate) { continue }
         if canonical(candidate) == canonical(exe) { return "napkin" }
         break
     }
+    // With slashes, which cmd, PowerShell, Git's bash and a settings file in JSON all take as they are.
+    if windows { let whole = model.slashed(exe); return if is_plain(whole.replace(":", "")) { whole } else { "\"$whole\"" } }
     if is_plain(exe) { exe.clone() } else { "'${std.text.replace(exe, "'", "'\\''")}'" }
 }
 

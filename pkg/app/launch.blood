@@ -27,6 +27,13 @@ priv fn open_command(exe: str, board: model.BoardRecord, theme: render.ThemeMode
 
 /// The command that shows `folder` in the Finder.
 priv fn reveal_command(folder: str) -> std.sys.Command {
+    if std.os.target() is .Windows {
+        let explorer = std.sys.command("explorer.exe")
+        std.sys.arg(mut explorer, "/select,")
+        // It opens the Documents folder for a path with slashes.
+        std.sys.arg(mut explorer, folder.replace("/", "\\"))
+        return explorer
+    }
     let cmd = std.sys.command("open")
     std.sys.arg(mut cmd, "-R")
     std.sys.arg(mut cmd, folder)
@@ -64,6 +71,18 @@ priv fn reopen_command(pid: u32, app: str) -> std.sys.Command needs { std.sys.En
 priv fn launch(cmd: std.sys.Command) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     // The shell would not say so.
     if cmd.program.contains("/") { let _ = std.sys.Fs.stat(cmd.program)? }
+    if std.os.target() is .Windows {
+        // Nothing stays behind there, and there is no shell to count on.
+        let started = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true, detached: true })?
+        match move std.sys.IoChild.detach(move started) {
+            .Ok(_) => {}
+            .Err(std.sys.IoDetachError { child, error }) => {
+                std.sys.IoChild.abort(move child)
+                fail error
+            }
+        }
+        return
+    }
     let shell = std.sys.command("/bin/sh")
     // `set -m`: in a process group of its own, and not deaf to Ctrl+C.
     for a in ["-c", "set -m; \"$$0\" \"$$@\" &", cmd.program.clone()] { std.sys.arg(mut shell, a) }
