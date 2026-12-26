@@ -107,7 +107,7 @@ test "an app goes over itself, or where the installer puts it" {
         }
         // A test never reaches the app of whoever runs it.
         let nowhere = if std.os.target() is .Windows { "C:/no/such/place" } else { "/no/such/place" }
-        provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/ada"), ("NAPKIN_APP_DIR", nowhere)])?) } {
+        provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/ada"), ("NAPKIN_APP_DIR", nowhere.clone())])?) } {
             assert places_for(own) == ["$nowhere/Napkin Canvas.app"]
         }
     }
