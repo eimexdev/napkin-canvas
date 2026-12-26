@@ -1,0 +1,60 @@
+namespace guides
+
+const TEXTS: str = "pkg/guides/text"
+
+test "the program carries the guides as they are in the folder" {
+    provide { std.sys.Host } {
+        let files: u64 = 0
+        for entry in std.sys.Fs.list(TEXTS)? { if entry.name.ends_with(".md") { files += 1 } }
+        assert files == GUIDES.len()
+        for guide in GUIDES {
+            let text = std.sys.Fs.read_text("$TEXTS/${guide.topic}.md")?
+            if text != guide.text { std.test.fail_msg("${guide.topic}.md has changed: run python3 tools/guide_files.py") }
+        }
+    }
+}
+
+test "a guide is short, says when to read it and names only guides that exist" {
+    for guide in GUIDES {
+        assert guide.when.starts_with("Read ") && guide.when.ends_with(".")
+        assert guide.when.len() < 140
+        // About 1,000 tokens.
+        assert guide.text.len() < 4_000
+        assert guide.text.starts_with("# ")
+    }
+    for topic in ["start", "brief", "review", "phone-screen", "tokens", "pdf", "feedback", "teamwork"] { assert find(topic).is_some() }
+}
+
+test "a topic is found however it is written, and an unknown one gets the list" {
+    assert (find(" Phone_Screen ") ?? GUIDES[0]).topic == "phone-screen"
+    assert (find("review.md") ?? GUIDES[0]).topic == "review"
+    assert find("").is_none() && find("shaders").is_none()
+    let told = unknown("shaders")
+    assert told.contains("`shaders`")
+    for guide in GUIDES { assert told.contains(guide.topic) && told.contains(guide.when) }
+}
+
+fn topics(b: Board) -> str {
+    let names: Vec<str> = []
+    for f in fitting(b) { names.push(f.topic.clone()) }
+    std.text.join(names, " ")
+}
+
+fn page(name: str, file: str, width: u32, height: u32) -> Artboard { Artboard { name: name.clone(), file: file.clone(), width, height } }
+
+test "guides that fit a board" {
+    assert topics(Board {}) == "brief"
+    assert topics(Board { artboards: [page("1A", "/b/a.html", 1440, 900)] }) == ""
+
+    let phone = fitting(Board { artboards: [page("1A", "/b/a.html", 1440, 900), page("1B", "/b/b.html", 390, 844)] })
+    assert phone[0].topic == "phone-screen" && phone[0].why == "1B is 390 px wide"
+    assert phone.len() == 2 && phone[1].topic == "tokens"
+    // A narrow banner is not a phone.
+    assert topics(Board { artboards: [page("1A", "/b/a.html", 400, 90)] }) == ""
+
+    assert topics(Board { artboards: [page("1A", "/b/1.html", 1920, 1080), page("1B", "/b/2.html", 1280, 720)] }) == "slides tokens"
+    let sizes = fitting(Board { artboards: [page("2A", "/b/landing.html", 820, 1180), page("2B", "/b/landing.html", 1440, 900)] })
+    assert sizes[0].topic == "responsive" && sizes[0].why == "landing.html is shown at several widths"
+
+    assert topics(Board { artboards: [page("1A", "/b/a.html", 1440, 900)], images: 1, mentions: 2, others: 1 }) == "feedback teamwork images"
+}
