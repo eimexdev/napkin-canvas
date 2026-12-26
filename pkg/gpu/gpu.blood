@@ -150,7 +150,7 @@ pub fn Gpu.last_ns(g: Gpu) -> u64 needs { Metal } {
 /// An image on the graphics card that no `Gpu` has yet. Any thread may make one; it ends with `Gpu.take` or
 /// `free`.
 @derive(Copy)
-pub struct Made { priv image: gfx.Image, priv t: Texture, priv bytes: u64, priv unfinished: bool }
+pub struct Made { pub image: gfx.Image, priv t: Texture, priv bytes: u64, priv unfinished: bool }
 /// `None` when it does not fit; `mipmapped` when it will be drawn smaller. With a `queue` this waits until the
 /// smaller sizes are there, otherwise the next frame makes them.
 pub fn make_image(device: u64, queue: u64, i: gfx.Image, px: Pixels, mipmapped: bool) -> Option<Made> needs { mac.Metal } {
