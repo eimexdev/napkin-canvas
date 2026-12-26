@@ -23,6 +23,10 @@ pub struct ServerConfig {
     pub allowed_origins: Vec<str> = []
     /// External URL told to clients and trusted for reverse-proxy `Host` and `Origin` matching.
     pub public_url: Option<str> = .None
+    /// What `/health` calls this server, so that its address can be told from another's that took it over. Empty for none.
+    pub instance: str = ""
+    /// The server ends when there is a file here. For Windows, which has no other way to ask a program without a console.
+    pub end_file: str = ""
 }
 
 /// Serves `workspace`, with its data in `<workspace>/.canvas-data` (which the watcher ignores).

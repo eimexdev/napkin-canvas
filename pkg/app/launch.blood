@@ -25,19 +25,45 @@ priv fn open_command(exe: str, board: model.BoardRecord, theme: render.ThemeMode
     cmd
 }
 
-/// The command that shows `folder` in the Finder.
-priv fn reveal_command(folder: str) -> std.sys.Command {
-    if std.os.target() is .Windows {
-        let explorer = std.sys.command("explorer.exe")
-        std.sys.arg(mut explorer, "/select,")
-        // It opens the Documents folder for a path with slashes.
-        std.sys.arg(mut explorer, folder.replace("/", "\\"))
-        return explorer
-    }
+/// The command that shows a file or a folder in the Finder, in Explorer, or in the file manager of a Linux desktop.
+priv fn reveal_command(path: str) -> std.sys.Command {
+    if std.os.target() is .Linux { return reveal_on_linux(path) }
+    if std.os.target() is .Windows { return reveal_on_windows(path) }
     let cmd = std.sys.command("open")
     std.sys.arg(mut cmd, "-R")
-    std.sys.arg(mut cmd, folder)
+    std.sys.arg(mut cmd, path)
     cmd
+}
+
+/// Explorer reads `/select,` and the path as two arguments. For a path with slashes it opens the Documents folder.
+priv fn reveal_on_windows(path: str) -> std.sys.Command {
+    let cmd = std.sys.command("explorer.exe")
+    for a in ["/select,", path.replace("/", "\\")] { std.sys.arg(mut cmd, a) }
+    cmd
+}
+
+/// File managers that can select a file are asked over D-Bus. Of the others, and of a folder, `xdg-open` opens the folder:
+/// given the file it would open that, in a browser.
+priv const REVEAL: str = "[ -d \"$$1\" ] && exec xdg-open \"$$1\"; dbus-send --session --print-reply --dest=org.freedesktop.FileManager1 /org/freedesktop/FileManager1 org.freedesktop.FileManager1.ShowItems \"array:string:$$2\" string: || exec xdg-open \"$$3\""
+
+priv fn reveal_on_linux(path: str) -> std.sys.Command {
+    let cmd = std.sys.command("/bin/sh")
+    for a in ["-c", REVEAL.clone(), "_", path.clone(), file_uri(path), std.path.parent(path) ?? path.clone()] { std.sys.arg(mut cmd, a) }
+    cmd
+}
+
+/// `path` as a `file://` address. A comma is escaped too, which `dbus-send` takes for the end of an entry.
+priv fn file_uri(path: str) -> str {
+    let digits = "0123456789ABCDEF"
+    let out = "file://"
+    for b in std.bytes.of_str(path) {
+        let plain = b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b is 45 | 46 | 47 | 95 | 126
+        if plain { out.push_char(std.text.Char(b.to_u32())) } else {
+            let (hi, lo) = ((b >> 4).to_u64(), (b & 15).to_u64())
+            out.push("%${digits[hi..hi + 1]}${digits[lo..lo + 1]}")
+        }
+    }
+    out
 }
 
 /// What the app reads from the environment, but for what only its server on a network needs.

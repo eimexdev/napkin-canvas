@@ -163,7 +163,11 @@ priv fn window_config(quiet: Quiet) -> mac.WindowConfig {
 priv fn run(config: HomeConfig, move first: Option<Ready>, served: |BoardServed| -> ()) needs { AppHost } fails { AppError } {
     if (try mac.open(window_config(Quiet.asked()))) is .Err(why) {
         if move first is .Some(ready) { ready.release() }
-        fail AppError.Window("$why")
+        fail AppError.Window(match why {
+            .NoScreen => "there is no screen to open it on. On Linux it takes an X server, or a Wayland desktop with XWayland. `napkin serve DIR` works without one."
+            .NoHeaders => "this build has none. Install Xlib's headers (libx11-dev) and build it again. `napkin serve DIR` works without a window."
+            _ => "$why"
+        })
     }
     match move (try Frames.new()) {
         .Ok(frames) => run_window(config, move frames, move first, served)?
@@ -499,10 +503,15 @@ fn Screens.on_pointer_button(mut s: Screens, down: bool, button: mac.MouseButton
 
 fn Screens.modifiers(s: Screens) -> mac.ModifiersState { if s.showing == .Board { s.tabs[s.front].view[0].modifiers } else { s.home.modifiers } }
 
+/// Ctrl+Tab. Outside of macOS Ctrl is what `mac` reports as Cmd.
+priv fn is_tab_step(held: mac.ModifiersState, on_mac: bool) -> bool {
+    !held.alt && (if on_mac { held.control && !held.meta } else { held.meta != held.control })
+}
+
 /// The shortcuts that mean the same wherever the person is in the window. Returns whether `key` was
 /// one.
 fn Screens.on_shortcut(mut s: Screens, key: str, held: mac.ModifiersState, again: bool) -> bool needs { AppServices } {
-    if key == "Tab" && held.control && !held.meta && !held.alt {
+    if key == "Tab" && is_tab_step(held, std.os.target() is .MacOs) {
         s.step_tab(!held.shift)
         return true
     }

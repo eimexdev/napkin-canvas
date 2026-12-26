@@ -1,6 +1,6 @@
 # Napkin Canvas
 
-Napkin Canvas is a Mac app that shows you the designs your coding agent makes. The agent writes slides, web pages and app screens as plain HTML files into a folder. The app lays all of them out on one large board and draws a file again each time it is saved. You look, point at what should change, and the agent changes it.
+Napkin Canvas is an app for the desktop that shows you the designs your coding agent makes. The agent writes slides, web pages and app screens as plain HTML files into a folder. The app lays all of them out on one large board and draws a file again each time it is saved. You look, point at what should change, and the agent changes it.
 
 https://github.com/user-attachments/assets/9cd67555-e4d0-4e93-aab5-146fd0f4a53d
 
@@ -60,7 +60,7 @@ The files are the design. There is no document format of our own and no cloud: a
 
 ## Get it running
 
-You need a Mac with Apple Silicon and macOS 15 or later. Paste this line into the Terminal:
+**On a Mac** you need Apple Silicon and macOS 15 or later. For Linux see [below](#on-linux). Paste this line into the Terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rassul-red/napkin-canvas/main/install.sh | sh
@@ -85,16 +85,27 @@ You can also download the zip from the [releases page](https://github.com/rassul
 
 The line for the Terminal does not lead to this warning, because macOS checks only what a browser or a similar app has downloaded. It is the same app, and Apple has not checked it there either.
 
+### On Linux
+
+There is no download for Linux yet. You need `clang`, Xlib's headers (`libx11-dev` on Debian and Ubuntu, `libX11-devel` on Fedora) and [Blood](https://blood-lang.org) 0.0.22, which the next section installs. Then:
+
+```bash
+scripts/build.sh                                       # writes target/release/napkin
+scripts/install-linux.sh                               # the command napkin, and an entry in the menu of applications
+```
+
+The window needs an X server, or a Wayland desktop with XWayland, which most have. The processor draws it, not the graphics card, so a large window moves less smoothly than on a Mac. Shortcuts use `Ctrl` where these pages say `Cmd`.
+
 ### Building it yourself
 
-You need the Xcode command line tools and [Blood](https://blood-lang.org) 0.0.19, the language the program is written in.
+You need the Xcode command line tools, or `clang` on Linux, and [Blood](https://blood-lang.org) 0.0.22, the language the program is written in.
 
 ```bash
 git clone https://github.com/rassul-red/napkin-canvas && cd napkin-canvas
 
 # Blood, once
 curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-sh blood-install.sh --version 0.0.19
+sh blood-install.sh --version 0.0.22
 
 scripts/build-app.sh                                   # writes target/Napkin Canvas.app
 cp -R "target/Napkin Canvas.app" /Applications/        # if you want to keep it
@@ -116,7 +127,7 @@ napkin inspect my-examples/demo-deck/02-overview.html --selector .step-card
 napkin patch my-examples/demo-deck/01-cover.html --selector .hero-title --text "Design with your eye"
 ```
 
-`shot`, `pdf`, `inspect` and `patch` need no window and no server. They also run on Linux. [The command line](docs/CLI.md) lists all commands and explains PDF export.
+`shot`, `pdf`, `inspect` and `patch` need no window and no server. [The command line](docs/CLI.md) lists all commands and explains PDF export.
 
 ## Connect an agent
 
@@ -129,7 +140,7 @@ claude mcp add napkin -- napkin mcp --agent Claude     # Claude Code
 codex mcp add napkin -- napkin mcp --agent Codex       # Codex
 ```
 
-The app, or `napkin serve DIR` without a window, has to be running. [Connecting agents](docs/MCP.md) has the settings for other agents, the list of tools, how several agents share a board, and the HTTP API for scripts.
+The app, or `napkin serve DIR` without a window, has to be running. An agent on a machine without a screen can do it in one step: `napkin mcp --dir DIR` starts such a server when none runs for that folder. [Connecting agents](docs/MCP.md) has the settings for other agents, the list of tools, how several agents share a board, and the HTTP API for scripts.
 
 The program can also run on a Linux server and show the board in a browser on any computer, tablet or phone. [deploy/README.md](deploy/README.md) explains how.
 
@@ -139,7 +150,9 @@ This section is written for the agent. If someone asked you to make slides, page
 
 **The idea.** You do not draw on the board through an API. You write normal `.html` files into the board's folder with your own file tools. Each file shows up as an artboard, usually well under a second after you save it.
 
-**Find the board.** `napkin boards` lists the boards on this machine and their folders. The app serves its open boards at `http://127.0.0.1:4318` unless the person names another port. Each is a tab, and you stay on the one that was in front at your first call: `boards_list` shows them, `board_use` takes you to another. In the shell, name yours on every call: `napkin api OP --board NAME`. If nothing is running, start it with `napkin serve DIR` (no window) or `napkin open DIR`.
+**Find the board.** `napkin boards` lists the boards on this machine and their folders. The app serves its open boards at `http://127.0.0.1:4318` unless the person names another port. Each is a tab, and you stay on the one that was in front at your first call: `boards_list` shows them, `board_use` takes you to another. In the shell, name yours on every call: `napkin api OP --board NAME`. If nothing is running, start it with `napkin serve DIR --background` (no window, and `napkin stop DIR` ends it) or `napkin open DIR`.
+
+**Guides.** The program carries short guides on designing well. Read `start` first: `guide_get {topic: "start"}` over MCP, `napkin guide start` in the shell. `napkin guide` lists the rest: a brief before the first file, type, layout, slides, phone screens, review and more.
 
 **The loop.** Every step works through MCP or in the shell.
 
@@ -180,7 +193,7 @@ Do step 4 after every visual change, before you say you are done. Step 3 returns
 - **Long answers are cut, and say so.** `artboard_inspect` on a whole artboard returns the first 40 elements without their styles, and `fonts_list` the first 60 families. A cut answer has `truncated: true`, the `total` and a `hint`. Ask with `selector`, `query` or `limit`, or use `artboard_tree` for an outline. For a first look, `artboard_shot` with `scale: 0.5` is enough.
 - **Use one name.** Pass the same `agent` name on every call. The person tags you with it (`@Codex`). `@agent` means any agent, and the first to take the note keeps it.
 - **On a shared board, claim before you edit and release after.** Never edit a file that another agent has claimed. If `artboard_patch` says the revision is stale, someone else changed the file: inspect it again, then retry.
-- **MCP is optional.** The 38 tool definitions take about 16,000 tokens of context. Everything also works through `napkin api`, `shot`, `inspect` and `patch`. `napkin api OP --fields` prints what an operation takes.
+- **MCP is optional.** The 39 tool definitions take about 14,000 tokens of context. Everything also works through `napkin api`, `shot`, `inspect` and `patch`. `napkin api OP --fields` prints what an operation takes.
 
 **The skill.** [`skills/napkin-canvas/SKILL.md`](skills/napkin-canvas/SKILL.md) is the longer version: every tool, and what HTML and CSS can be drawn. Copy the folder to where your agent keeps its skills, for example `cp -R skills/napkin-canvas ~/.claude/skills/`, or just read the file.
 
@@ -231,8 +244,8 @@ What is not our own work:
 
 - Much of it is translated from other projects and not invented here: Skia, HarfBuzz, FreeType, ICU and libjpeg-turbo. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) names each part and its licence.
 - Blood brings its standard library and four packages that we use: `image` (the usual PNG, JPEG, WebP, GIF and BMP files; `pix` adds ICO, damaged files, colour profiles and the JPEG writer), `brotli` (for WOFF2 fonts), `watch` and `walk` (changes in folders).
-- macOS gives the window (AppKit) and the graphics card (Metal). The system's `curl` makes HTTPS requests.
-- Three parts of the program are not in Blood: one C file of 97 lines ([`shared.c`](pkg/sk/native/shared.c)) for memory and for numbers that threads share, the programs for the graphics card in Metal's language, and the page for the browser in JavaScript.
+- macOS gives the window (AppKit) and the graphics card (Metal), and on Linux the X server gives the window. The system's `curl` makes HTTPS requests.
+- Four parts of the program are not in Blood: the window on Linux in C ([`linux.c`](pkg/mac/native/linux.c)), one C file of 97 lines ([`shared.c`](pkg/sk/native/shared.c)) for memory and for numbers that threads share, the programs for the graphics card in Metal's language, and the page for the browser in JavaScript.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes every package and how a page is drawn.
 
@@ -259,7 +272,7 @@ The Rust version is a little faster at changing a text in an open page. It also 
 
 - **No JavaScript in artboards.** What a script would draw is missing. Animations do not run: a page shows the state they end in.
 - **It is not Chrome.** The engine is our own and young. It passes 17,880 of the 18,184 tests (98%) that we count from [Web Platform Tests](https://web-platform-tests.org). [What looks different](docs/DIFFERENCES.md) lists what you can still notice. If a design has to match Chrome exactly, check it in Chrome.
-- **The app is for Macs with Apple Silicon and macOS 15 or later only.** Linux has the commands and the server. Other systems can use the board in a browser.
+- **On a Mac the app needs Apple Silicon and macOS 15 or later.** On Linux you build it yourself, the processor draws the window, and it does not update itself. Pinching on a trackpad does not zoom there yet: hold `Ctrl` and scroll. Other systems can use the board in a browser.
 - **Apple has not checked the app.** There is no Apple developer account behind it, so it is not notarized. macOS refuses a copy from a browser until you [allow it](#with-the-zip).
 - **It is young.** This is version 0.6. The HTTP API, the tool names and `board.json` can still change. The green window button (full screen) and sleep and wake have not been tried by hand since the rewrite in Blood.
 - **You need your own coding agent.** The app does not contain one.

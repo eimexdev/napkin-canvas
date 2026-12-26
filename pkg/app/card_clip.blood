@@ -91,15 +91,15 @@ pub fn cut_cards(mut board: model.Board, selected_ids: [str], source_folder: str
 }
 
 /// Copies cards to a place beside them, or a little down and to the right where that is taken.
-pub fn duplicate_cards(mut board: model.Board, folder: str, home: str, selected_ids: [str]) -> Result<PasteOutcome, str>
-    needs { std.sys.Fs, std.sys.Random }
+pub fn duplicate_cards(mut board: model.Board, folder: str, home: str, selected_ids: [str], guard: watcher.SelfWriteGuard) -> Result<PasteOutcome, str>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Random }
 {
     let .Some(copied) = copied_cards(board, selected_ids, folder) else {
         if selected_ids.len() > MAX_CLIPBOARD_CARDS { return .Err("more than $MAX_CLIPBOARD_CARDS cards at once") }
         return .Err("no card is selected")
     }
     let place = duplicate_place(board, copied.cards)
-    paste_clipboard_cards(mut board, folder, home, copied, place)
+    paste_clipboard_cards(mut board, folder, home, copied, place, guard)
 }
 
 /// Puts copies of the cards on `board`, whose folder is `target_folder`, with new ids and codes and the
@@ -108,8 +108,8 @@ pub fn duplicate_cards(mut board: model.Board, folder: str, home: str, selected_
 ///
 /// An artboard gets a copy of its page. A picture is shared on the same board, and copied into `images`
 /// for another one.
-pub fn paste_clipboard_cards(mut board: model.Board, target_folder: str, home: str, payload: ClipboardCards, place: PasteAt) -> Result<PasteOutcome, str>
-    needs { std.sys.Fs, std.sys.Random }
+pub fn paste_clipboard_cards(mut board: model.Board, target_folder: str, home: str, payload: ClipboardCards, place: PasteAt, guard: watcher.SelfWriteGuard) -> Result<PasteOutcome, str>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Random }
 {
     let (dx, dy) = clip_shift(board, payload.cards, place)
     let (source, target) = (canonical(payload.source_folder), canonical(target_folder))
@@ -122,7 +122,7 @@ pub fn paste_clipboard_cards(mut board: model.Board, target_folder: str, home: s
     let groups: Map<str, str> = Map.new()
     for card in payload.cards {
         let input = clip_input(card, dx, dy)
-        let took: Result<(), NotPasted> = try copy_media(card, folders, mut input, mut outcome)
+        let took: Result<(), NotPasted> = try copy_media(card, folders, guard, mut input, mut outcome)
         if took is .Err(lost) {
             outcome.warnings.push(lost.why.clone())
             continue
@@ -266,19 +266,19 @@ priv fn move_pin(mut board: model.Board, note: str, pin: model.ElementPin, host:
 
 // ---- files
 
-priv fn copy_media(card: model.Card, folders: ClipFolders, mut input: model.CardAddInput, mut outcome: PasteOutcome)
-    needs { std.sys.Fs } fails { NotPasted }
+priv fn copy_media(card: model.Card, folders: ClipFolders, guard: watcher.SelfWriteGuard, mut input: model.CardAddInput, mut outcome: PasteOutcome)
+    needs { std.sys.Clock, std.sys.Fs } fails { NotPasted }
 {
     match card.kind {
-        .Artboard => copy_page(card.html_path ?? "", folders, mut input, mut outcome)?
-        .Image => if card.image is .Some(raw) { input.image = .Some(copy_picture(raw, folders, mut outcome)?) }
+        .Artboard => copy_page(card.html_path ?? "", folders, guard, mut input, mut outcome)?
+        .Image => if card.image is .Some(raw) { input.image = .Some(copy_picture(raw, folders, guard, mut outcome)?) }
         _ => {}
     }
 }
 
 /// On the same board the copy goes beside the page, where its links lead to the same files.
-priv fn copy_page(raw: str, folders: ClipFolders, mut input: model.CardAddInput, mut outcome: PasteOutcome)
-    needs { std.sys.Fs } fails { NotPasted }
+priv fn copy_page(raw: str, folders: ClipFolders, guard: watcher.SelfWriteGuard, mut input: model.CardAddInput, mut outcome: PasteOutcome)
+    needs { std.sys.Clock, std.sys.Fs } fails { NotPasted }
 {
     let .Some(source) = resolve_source_path(raw, folders.source, folders.home) else { fail NotPasted { why: "an artboard has no file" } }
     let name = file_name(source) ?? source.clone()
@@ -288,6 +288,8 @@ priv fn copy_page(raw: str, folders: ClipFolders, mut input: model.CardAddInput,
     let dir = folders.target.clone()
     if folders.same && source.starts_with("${folders.target}/") { dir = model.folder_of(source) ?? dir.clone() }
     let path = std.path.join(dir, free_page_name(dir, name))
+    // Before it is there: the watcher would put a card for it on the board too.
+    guard.mark_self_write(path, html)
     std.sys.Fs.write_durable(path, html, .Stable) catch { _ => fail NotPasted { why: "$name cannot be saved in $dir" } }
     outcome.created_files.push(path.clone())
     input.html_path = .Some(path.clone())
@@ -305,7 +307,7 @@ priv fn left_behind(path: str, name: str, html: [u8]) -> Option<str> needs { std
 }
 
 /// What the copy of an image card shows.
-priv fn copy_picture(raw: str, folders: ClipFolders, mut outcome: PasteOutcome) -> str needs { std.sys.Fs } fails { NotPasted } {
+priv fn copy_picture(raw: str, folders: ClipFolders, guard: watcher.SelfWriteGuard, mut outcome: PasteOutcome) -> str needs { std.sys.Clock, std.sys.Fs } fails { NotPasted } {
     if folders.same { return raw.clone() }
     // One on the web, or written into the card itself.
     let .Some(source) = resolve_source_path(raw, folders.source, folders.home) else { return raw.clone() }
@@ -318,6 +320,7 @@ priv fn copy_picture(raw: str, folders: ClipFolders, mut outcome: PasteOutcome) 
     let images = std.path.join(folders.target, "images")
     std.sys.Fs.make_dir_all(images) catch { _ => fail NotPasted { why: "the folder $images cannot be made" } }
     let path = std.path.join(canonical(images), free_name(images, name))
+    guard.mark_self_write(path, bytes)
     std.sys.Fs.write_durable(path, bytes, .Stable) catch { _ => fail NotPasted { why: "$name cannot be saved in $images" } }
     outcome.created_files.push(path.clone())
     path

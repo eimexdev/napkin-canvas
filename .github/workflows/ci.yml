@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang fontconfig-config fonts-dejavu-core fonts-liberation fonts-noto-core
+            clang libx11-dev xvfb xdotool imagemagick fontconfig-config fonts-dejavu-core fonts-liberation fonts-noto-core
       - name: Blood
         run: |
           curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
@@ -54,6 +54,9 @@ jobs:
           target/release/napkin shot examples/tideline/01-brand.html -o "$RUNNER_TEMP/brand.png"
       - run: scripts/stop_test.sh
       - run: scripts/few_threads_test.sh
+      - name: The window on Linux
+        if: runner.os == 'Linux'
+        run: scripts/window_test.sh "$RUNNER_TEMP/window.png"
       - uses: actions/upload-artifact@v6
         if: always()
         with:

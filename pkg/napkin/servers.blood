@@ -1,0 +1,185 @@
+/// Servers without a window: the ones `napkin serve` runs on this machine, starting one behind other work, and ending it.
+///
+/// Each notes itself in `~/.napkin/servers`, one file per process. A file may be left behind by a server that was
+/// killed, and its process number may belong to another program by now. So a server counts only when it answers under its
+/// address with the name in its file, and nothing else is ever ended.
+namespace napkin
+
+/// How long a new server may take to answer, and an ended one to be gone.
+const SERVER_WAIT_NS: u64 = 15 * NS
+
+@derive(Eq, Show, std.Json)
+struct Serving {
+    pid: u64
+    url: str
+    folder: str
+    /// What `/health` calls it, different for each start.
+    instance: str
+}
+
+fn servers_dir() -> Option<str> needs { std.sys.Env } {
+    if model.BoardList.for_user() is .Some(list) { .Some(std.path.join(list.home(), "servers")) } else { .None }
+}
+
+/// A name for the server that starts now.
+fn new_instance() -> str needs { std.sys.Clock, std.sys.Process } {
+    watcher.sha256_hex(std.bytes.of_str("${std.sys.Process.pid()} ${std.sys.Clock.wall()} ${std.sys.Clock.now()}"))[..16].clone()
+}
+
+/// Notes a server; without the note it works the same, and only `napkin status` does not know it.
+fn note_serving(dir: str, s: Serving) needs { std.sys.Fs } {
+    std.sys.Fs.make_dir_all(dir) ?? ()
+    std.sys.Fs.write_durable(std.path.join(dir, "${s.pid}.json"), std.bytes.of_str(std.json.encode(s)), .Stable) ?? ()
+}
+
+fn forget_serving(dir: str, pid: u64) needs { std.sys.Fs } { std.sys.Fs.remove(std.path.join(dir, "$pid.json")) ?? () }
+
+fn end_file(dir: str, pid: u64) -> str { std.path.join(dir, "$pid.end") }
+
+/// Asks a server to end in order. Windows can only stop another program at once, with what it was writing half done.
+fn ask_to_end(dir: str, pid: u64) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.os.Errno } {
+    if std.os.target() is .Windows { std.sys.Fs.write(end_file(dir, pid), [])? } else { std.sys.Process.kill(pid, 15)? }
+}
+
+/// What `/health` answers at `url`.
+fn health_of(url: str) -> Option<std.json.Value> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } {
+    let .Ok(at) = read_url("$url/health") else { return .None }
+    let .Some(answer) = (try post(Post { url: at.clone(), headers: [], body: "", seconds: 3, method: "GET" })).ok() else { return .None }
+    if answer.status != 200 { return .None }
+    mcp.parse_json(answer.body.view_of()).ok()
+}
+
+fn is_alive(s: Serving) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } {
+    if s.instance.is_empty() { return false }
+    if health_of(s.url) is .Some(said) { text_of(said, "instance") == .Some(s.instance.clone()) } else { false }
+}
+
+/// The servers that run, and only those: files of others are cleared away.
+fn running_servers(dir: str) -> Vec<Serving> needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } {
+    let out: Vec<Serving> = []
+    for entry in (try std.sys.Fs.list(dir)).ok() ?? [] {
+        if !entry.name.ends_with(".json") { continue }
+        let path = std.path.join(dir, entry.name)
+        let .Some(text) = (try read_text(path)).ok() else { continue }
+        if (try std.json.decode<Serving>(text)).ok() is .Some(s) && is_alive(s) { out.push(s.clone()) } else { std.sys.Fs.remove(path) ?? () }
+    }
+    out.sort_by { a, b => a.pid.cmp(b.pid) }
+    out
+}
+
+/// Starts `napkin serve` with `args` in a session of its own and waits until it answers.
+fn start_behind(args: Vec<str>) -> Serving
+    needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } fails { Failure }
+{
+    let .Some(dir) = servers_dir() else { fail failure("there is no home folder to note a server in: set NAPKIN_HOME") }
+    let exe = std.sys.Process.self_path() catch { e => fail failure("cannot find this program: ${reason(e)}") }
+    let cmd = std.sys.command(exe)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: true }) catch {
+        e => fail failure("cannot start the server: ${reason(e)}")
+    }
+    let deadline = std.sys.Clock.now() + SERVER_WAIT_NS
+    let found: Option<Serving> = .None
+    let pid = child.pid().to_u64()
+    while found is .None && std.sys.Clock.now() < deadline {
+        if (try child.try_wait()).ok() is .Some(.Some(_)) { break }
+        std.sys.Clock.sleep(std.time.Duration { ns: 50_000_000 })
+        if (try read_text(std.path.join(dir, "$pid.json"))).ok() is .Some(text) {
+            if (try std.json.decode<Serving>(text)).ok() is .Some(s) && is_alive(s) { found = .Some(s.clone()) }
+        }
+    }
+    match move child.detach() {
+        .Ok(_) => {}
+        .Err(kept) => {
+            let std.sys.IoDetachError { child: own, error } = move kept
+            own.abort()
+            fail failure("cannot let go of the server: ${reason(error)}")
+        }
+    }
+    let .Some(s) = found else { fail failure("the server did not start. Without --background, `napkin serve` says why") }
+    s.clone()
+}
+
+/// The address of a server for `dir`: the app when it has that board open, else a server that runs already, else a new one.
+fn server_for(dir: str) -> str
+    needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process, Sys } fails { Failure }
+{
+    let folder = existing_dir(dir)?
+    if servers_dir() is .Some(notes) {
+        for s in running_servers(notes) { if s.folder == folder { return s.url.clone() } }
+    }
+    if open_board(DEFAULT_URL, folder) is .Some(id) { return "$DEFAULT_URL?board=$id" }
+    let s = start_behind(["serve", folder, "--port", "0"])?
+    s.url.clone()
+}
+
+/// The id under which the server at `url` has `folder` open.
+fn open_board(url: str, folder: str) -> Option<str> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } {
+    let .Some(at) = (try api_url(url, "boards.list", "default")).ok() else { return .None }
+    let .Some(answer) = (try post(Post { url: at.clone(), headers: [("content-type", "application/json")], body: "{}", seconds: 3 })).ok() else { return .None }
+    let .Some(said) = mcp.parse_json(answer.body.view_of()).ok() else { return .None }
+    let .Some(boards) = said.get_view("boards") else { return .None }
+    for i in 0..boards.len() {
+        if boards.at_view(i) is .Some(b) && text_of(b, "folder") == .Some(folder.clone()) { return text_of(b, "id") }
+    }
+    .None
+}
+
+/// `napkin serve --background`.
+fn serve_behind(args: ServeArgs, given: Vec<str>)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process, std.sys.Stdio, Sys } fails { Failure }
+{
+    let line: Vec<str> = []
+    for a in given { if a != "--background" { line.push(a.clone()) } }
+    let folder = existing_dir(args.dir ?? ".")?
+    if servers_dir() is .Some(notes) {
+        for s in running_servers(notes) {
+            if s.folder != folder { continue }
+            println(s.url)
+            return note("canvas: ${model.display_path(folder)} is served already (pid ${s.pid})")
+        }
+    }
+    let s = start_behind(line)?
+    println(s.url)
+    note("canvas: serving ${model.display_path(s.folder)} (pid ${s.pid}). `napkin stop` ends it")
+}
+
+fn run_status(args: StatusArgs)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process, std.sys.Stdio }
+{
+    let list = if servers_dir() is .Some(dir) { running_servers(dir) } else { [] }
+    if args.json {
+        let out: Vec<std.json.Value> = []
+        for s in list { out.push(jobject([("url", jstr(s.url)), ("folder", jstr(s.folder)), ("pid", jint(s.pid))])) }
+        return print_json(jobject([("servers", jlist(out))]))
+    }
+    if list.is_empty() { return println("No servers are running. Start one: napkin serve DIR --background") }
+    for s in list { println("${s.url}  ${model.display_path(s.folder)}  (pid ${s.pid})") }
+}
+
+fn run_stop(args: StopArgs)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process, std.sys.Stdio, Sys } fails { Failure }
+{
+    let notes = servers_dir() ?? ""
+    let list = if notes.is_empty() { [] } else { running_servers(notes) }
+    let chosen: Vec<Serving> = []
+    if args.dir is .Some(dir) {
+        let folder = existing_dir(dir)?
+        for s in list { if s.folder == folder { chosen.push(s.clone()) } }
+        if chosen.is_empty() { fail failure("no server runs for $dir. `napkin status` lists them") }
+    } else {
+        if list.len() > 1 && !args.all { fail failure("${list.len()} servers are running. Name a folder, or stop them with --all. `napkin status` lists them") }
+        if list.is_empty() { return println("No servers are running.") }
+        chosen = list.clone()
+    }
+    for s in chosen {
+        defer std.sys.Fs.remove(end_file(notes, s.pid)) ?? ()
+        ask_to_end(notes, s.pid) catch { _ => fail failure("cannot end the server at ${s.url} (pid ${s.pid})") }
+        let deadline = std.sys.Clock.now() + SERVER_WAIT_NS
+        while is_alive(s) {
+            if std.sys.Clock.now() >= deadline { fail failure("the server at ${s.url} (pid ${s.pid}) was told to end and still answers") }
+            std.sys.Clock.sleep(std.time.Duration { ns: 50_000_000 })
+        }
+        println("Stopped ${s.url}  ${model.display_path(s.folder)}")
+    }
+}

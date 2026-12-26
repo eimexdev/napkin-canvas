@@ -1,0 +1,12 @@
+/// `napkin guide`.
+namespace napkin
+
+fn run_guide(args: GuideArgs) needs { std.sys.Stdio } fails { Failure } {
+    let .Some(topic) = normalize_optional(args.topic) else {
+        print(guides.listing())
+        println("\nRead one with `napkin guide TOPIC`. Begin with `start`.")
+        return
+    }
+    let .Some(guide) = guides.find(topic) else { fail failure(trimmed(guides.unknown(topic))) }
+    print(guide.text)
+}

@@ -16,3 +16,21 @@ test "shortcuts go by the key's place whatever the layout" {
 test "control characters are not typed" {
     assert typed(.Some("я")) == .Some("я") && typed(.Some("\n")).is_none() && typed(.Some("")).is_none() && typed(.None).is_none()
 }
+
+priv fn holding(control: bool, meta: bool, alt: bool) -> mac.ModifiersState { mac.ModifiersState { control, meta, alt, shift: false } }
+
+test "Ctrl+Tab steps through the tabs where Ctrl counts as Cmd too" {
+    assert is_tab_step(holding(true, false, false), true) && !is_tab_step(holding(false, true, false), true)
+    assert is_tab_step(holding(false, true, false), false) && !is_tab_step(holding(false, false, false), false)
+    assert !is_tab_step(holding(true, false, true), true) && !is_tab_step(holding(false, true, true), false)
+}
+
+test "Ctrl goes by words where the system does, and Cmd to the ends of the line" {
+    let text = "one two three"
+    let e = src.InlineTextEditor.new("1A", "/x.html", "p", model.ByteSpan.new(0, text.len()), text, model.Rect.new(0.0, 0.0, 1.0, 1.0))
+    e.move_end(false)
+    edit_text(mut e, .ArrowLeft, true, true, false)
+    edit_text(mut e, .Delete, false, false, false)
+    let left: str = if std.os.target() is .MacOs { "" } else { "one two " }
+    assert e.buffer == left
+}

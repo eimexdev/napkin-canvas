@@ -102,11 +102,12 @@ pub fn CanvasServer.serve(s: CanvasServer) needs { ServeServices } {
 /// How long a wait for Ctrl+C is when it wakes up by itself, and when it does not.
 priv const SIGNAL_WAIT_NS: u64 = 60_000_000_000
 priv const SIGNAL_SLICE_NS: u64 = 50_000_000
+priv const END_FILE_NS: u64 = 500_000_000
 
 /// Waits for Ctrl+C or `SIGTERM`, which it turns into the stop, or for another to stop the server.
-priv fn wait_for_end(signals: std.sys.SignalWatcher, stop: web.Stop) needs { std.sys.Signals, std.sys.Poll, std.sys.Clock } {
+priv fn wait_for_end(signals: std.sys.SignalWatcher, stop: web.Stop, end_file: str) needs { std.sys.Fs, std.sys.Signals, std.sys.Poll, std.sys.Clock } {
     let .Ok(poller) = try std.sys.Poll.open() else {
-        while !stop.wait(SIGNAL_SLICE_NS) { if (std.sys.Signals.try_recv(signals) ?? .None).is_some() { stop.stop() } }
+        while !stop.wait(SIGNAL_SLICE_NS) { if told_to_end(signals, end_file) { stop.stop() } }
         return
     }
     let bell: Result<u64, std.sys.IoError> = try {
@@ -115,12 +116,16 @@ priv fn wait_for_end(signals: std.sys.SignalWatcher, stop: web.Stop) needs { std
         stop.hang(poller.waker(std.sys.Token { raw: 2 })?)
     }
     while !stop.is_stopped() {
-        if (std.sys.Signals.try_recv(signals) ?? .None).is_some() { stop.stop(); break }
+        if told_to_end(signals, end_file) { stop.stop(); break }
         let events: Vec<std.sys.PollEvent> = []
-        if bell is .Err(_) || (try std.sys.Poll.wait(mut poller, mut events, .Some(SIGNAL_WAIT_NS))) is .Err(_) { let _ = stop.wait(SIGNAL_SLICE_NS) }
+        if bell is .Err(_) || (try std.sys.Poll.wait(mut poller, mut events, .Some(if end_file.is_empty() { SIGNAL_WAIT_NS } else { END_FILE_NS }))) is .Err(_) { let _ = stop.wait(SIGNAL_SLICE_NS) }
     }
     if bell is .Ok(id) { stop.unhang(id) }
     std.sys.Poll.close(mut poller) ?? ()
+}
+
+priv fn told_to_end(signals: std.sys.SignalWatcher, end_file: str) -> bool needs { std.sys.Fs, std.sys.Signals } {
+    (std.sys.Signals.try_recv(signals) ?? .None).is_some() || (!end_file.is_empty() && exists(end_file))
 }
 
 /// Opens a server and serves until it is stopped or the process is asked to end (Ctrl+C or
@@ -128,7 +133,9 @@ priv fn wait_for_end(signals: std.sys.SignalWatcher, stop: web.Stop) needs { std
 /// the workspace, if there is one, are on the board; `ready` runs once the port is taken.
 pub fn start_server(config: ServerConfig, mirrored: |u64| -> (), ready: |CanvasServer| -> ()) needs { ServeServices, std.sys.Signals } fails { ServerError } {
     // Before any thread: on Linux a thread that is older than this ends the process when `SIGTERM` comes.
-    let signals = std.sys.Signals.open([.Int, .Term]) catch { e => fail ServerError.internal("Cannot listen for Ctrl+C: ${io_text(e)}") }
+    // `Quit` is Ctrl+Break on Windows, the only one that reaches a program in a group of its own.
+    let asked: Vec<std.sys.Signal> = if std.os.target() is .Windows { [.Int, .Term, .Quit] } else { [.Int, .Term] }
+    let signals = std.sys.Signals.open(asked) catch { e => fail ServerError.internal("Cannot listen for Ctrl+C: ${io_text(e)}") }
     defer signals.close() ?? ()
     let server = CanvasServer.open(config, mirrored)?
     defer CanvasServer.close(move server)
@@ -137,7 +144,7 @@ pub fn start_server(config: ServerConfig, mirrored: |u64| -> (), ready: |CanvasS
         // Read before the first page asks for it.
         let list = fork { doc.use_system_fonts() }
         let serving = fork { server.serve() }
-        wait_for_end(signals, server.state.stop)
+        wait_for_end(signals, server.state.stop, config.end_file)
         std.tasks.Task.join_ok(move serving)
         std.tasks.Task.join_ok(move list)
     }

@@ -165,3 +165,30 @@ fn play_show(h: Harness) needs { PlayServices } fails { Trouble } {
     assert h.status("show", "{'items':[{'data':'$PIXEL_PNG','filename':'a.png'},{'path':'missing.html'}]}")? == 404
     assert files_in(media) == before // a failed show leaves no files behind
 }
+
+test "guides: the list, one of them, and those that fit the board" {
+    provide { sk.Lib, Machine } { assert with_deck(.Guides) == "" }
+}
+
+fn play_guides(h: Harness) needs { PlayServices } fails { Trouble } {
+    let list = h.ok("guide.get", "", "{}")?
+    assert list.count("guides") == guides.GUIDES.len()
+    assert list.at("guides.0.topic") == "start" && list.at("guides.0.when").starts_with("Read ")
+    let one = h.ok("guide.get", "", "{'topic':'phone-screen'}")?
+    assert one.at("topic") == "phone-screen" && one.at("text").starts_with("# Phone screen")
+    let none = h.call("guide.get", "", "{'topic':'shaders'}")?
+    assert none.status == 404
+    assert none.at("error").contains("`shaders`") && none.at("error").contains("phone-screen")
+
+    // Two slides, and nobody else about.
+    let topics = h.board()?.each("guides", "topic")
+    assert topics.contains("slides") && !topics.contains("phone-screen") && !topics.contains("feedback") && !topics.contains("teamwork")
+
+    h.ok("card.update", "", "{'id':'1B','viewport':[390,844]}")?
+    h.ok("card.add", "", "{'kind':'note','text':'@agent darker'}")?
+    h.ok("agent.join", "Codex", "{}")?
+    let seen = h.ok("board.get", "Fable", "{}")?
+    topics = seen.each("guides", "topic")
+    for topic in ["feedback", "teamwork", "phone-screen"] { assert topics.contains(topic) }
+    assert seen.at("guides.${seen.find("guides", "topic", "phone-screen") ?? 0}.why") == "1B is 390 px wide"
+}

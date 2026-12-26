@@ -50,7 +50,7 @@ extern char** environ;
     F(XSetClassHint) F(XStoreName) F(XPending) F(XNextEvent) F(XPeekEvent) F(XFilterEvent) F(XFlush) F(XSync) F(XFree) \
     F(XCreateGC) F(XFreeGC) F(XCreateImage) F(XPutImage) F(XGetVisualInfo) F(XSendEvent) F(XTranslateCoordinates) \
     F(XSetErrorHandler) F(XCreateFontCursor) F(XDefineCursor) F(XFreeCursor) F(XSetSelectionOwner) F(XGetSelectionOwner) \
-    F(XConvertSelection) F(XSelectInput) F(XLookupString) F(Xutf8LookupString) F(XOpenIM) F(XCloseIM) F(XCreateIC) F(XDestroyIC) \
+    F(XConvertSelection) F(XSelectInput) F(XLookupString) F(XRefreshKeyboardMapping) F(Xutf8LookupString) F(XOpenIM) F(XCloseIM) F(XCreateIC) F(XDestroyIC) \
     F(XSetICFocus) F(XUnsetICFocus) F(XSetICValues) F(XVaCreateNestedList) F(XSetLocaleModifiers) F(XkbSetDetectableAutoRepeat) \
     F(XResourceManagerString) F(XrmInitialize) F(XrmGetStringDatabase) F(XrmGetResource) F(XrmDestroyDatabase) \
     F(XMaxRequestSize) F(XExtendedMaxRequestSize) F(XSetInputFocus) F(XCheckTypedWindowEvent)
@@ -950,6 +950,13 @@ static void handle(XEvent* e) {
             if (e->xcrossing.mode != NotifyNormal) break;
             s.inside = e->type == EnterNotify;
             on_pointer(s.inside ? NW_ENTERED : NW_LEFT, e->xcrossing.x, e->xcrossing.y);
+            break;
+        case MappingNotify:
+            x.XRefreshKeyboardMapping(&e->xmapping);
+            break;
+        // Another program closed it by force.
+        case DestroyNotify:
+            if (!nw_has(NW_QUIT)) push(event_of(NW_QUIT));
             break;
         case ClientMessage:
             if (e->xclient.message_type == s.a[A_WM_PROTOCOLS]) {

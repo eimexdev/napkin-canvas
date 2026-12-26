@@ -155,6 +155,7 @@ priv fn health(config: ServerConfig) -> web.Response {
     o.text("service", "napkin-canvas")
     o.text("version", VERSION)
     o.flag("authRequired", config.token.is_some())
+    if !config.instance.is_empty() { o.text("instance", config.instance) }
     if config.public_url is .Some(url) { o.text("publicUrl", url) }
     web.Response.json(200, o.finish())
 }

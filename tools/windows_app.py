@@ -64,7 +64,7 @@ def commands(s):
     code, out, err = s.run("--version")
     check("--version", code == 0 and re.search(r"\d+\.\d+\.\d+", out), out + err)
     code, out, err = s.run()
-    check("a bare start in a terminal prints the help", "napkin open" in out + err, out + err)
+    check("a bare start in a terminal prints the help", "Usage: napkin <COMMAND>" in out + err, out + err)
     cover = s.out / "cover.png"
     code, out, err = s.run("shot", r".\01-cover.html", "-o", cover)
     check("shot, with a relative path and a drive", code == 0 and size_of_png(cover) is not None, out + err)
@@ -191,6 +191,7 @@ def server(s):
         check("mcp ends with its input", bridge.wait(20) == 0)
         check("mcp lists its tools", len(answers.get(2, {}).get("result", {}).get("tools", [])) > 10, answers.get(2))
         check("mcp calls one", "neu.html" in json.dumps(answers.get(3, {})), str(answers.get(3))[:300])
+        behind(s)
     finally:
         if p.poll() is None:
             p.send_signal(__import__("signal").CTRL_BREAK_EVENT)
@@ -201,6 +202,43 @@ def server(s):
             p.kill()
         log.close()
         print((s.out / "serve.log").read_text("utf-8", "replace"))
+
+
+def behind(s):
+    """Servers without a window, which outlive what started them."""
+    deck = s.dir / "deck two"
+    shutil.copytree(s.deck, deck, ignore=shutil.ignore_patterns(".canvas-data"))
+    before = processes()
+    code, out, err = s.run("serve", deck, "--background")
+    url = out.strip()
+    check("serve --background gives its address and lets go", code == 0 and url.startswith("http://127.0.0.1:"), out + err)
+    code, out, err = s.run("serve", str(deck).upper(), "--background")
+    check("a second start finds the first", code == 0 and out.strip() == url, out + err)
+    code, out, err = s.run("api", "board.get", "--dir", deck)
+    check("api --dir", code == 0 and "cards" in out, out[:300] + err)
+    code, out, err = s.run("status", "--json")
+    mine = [x for x in json.loads(out)["servers"] if x["url"] == url] if code == 0 else []
+    check("status --json", len(mine) == 1 and Path(mine[0]["folder"]) == deck and mine[0]["pid"] in processes() - before, (out, err))
+    check("it has no console window", not any(name == "conhost.exe" and parent == mine[0]["pid"] for name, parent in children()) if mine else False)
+    code, got = post(url, "artboard.create", {"title": "Last", "body": "<h1>The last change</h1>", "path": "last.html"})
+    code, out, err = s.run("stop", deck)
+    check("stop", code == 0 and "Stopped" in out, out + err)
+    wait("its process is gone", lambda: mine[0]["pid"] not in processes())
+    check("the last change is on disk", "last.html" in (deck / ".canvas-data/projects/default/board.json").read_text("utf-8"))
+    check("nothing is left in the folder of notes", not [f for f in (s.dir / ".napkin/servers").iterdir() if f.name.startswith(str(mine[0]["pid"]))])
+    code, out, err = s.run("guide", "start")
+    check("guide start", code == 0 and len(out) > 500, out + err)
+
+
+def children():
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | % { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)\" }"], capture_output=True, text=True, timeout=60).stdout
+    rows = [line.split(" ", 2) for line in out.splitlines() if line.count(" ") >= 2]
+    return [(name, int(parent)) for _, parent, name in rows]
+
+
+def processes():
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq napkin.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60).stdout
+    return {int(line.split('","')[1]) for line in out.splitlines() if line.startswith('"')}
 
 
 # -- window ------------------------------------------------------------------------------------
@@ -351,6 +389,7 @@ def window(s):
         raise
     finally:
         app.end()
+    (s.dir / ".napkin" / "tabs.json").unlink(missing_ok=True)
     home = App(s, "home", "--port", "4403", "--light")
     if wait("the home screen opens", home.up, 40):
         time.sleep(1.5)

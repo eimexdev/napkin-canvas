@@ -24,6 +24,7 @@ priv fn agent_message(program: str, url: str) -> str {
     out.push("If you cannot add MCP servers, use the shell instead: `$program api OP JSON` runs any ")
     out.push("operation (`$program api artboard.list`), and `$program shot`, `$program inspect` ")
     out.push("and `$program patch` work on one file.$elsewhere\n\n")
+    out.push("Before you design anything read the guide `start`: the tool guide_get, or `$program guide start`.\n\n")
     out.push("You design by writing ordinary .html files into the board's folder; each file appears ")
     out.push("on the board as an artboard. `$program boards` lists the folders, the one opened last ")
     out.push("first. Look at a screenshot of your work before you tell me it is done.")

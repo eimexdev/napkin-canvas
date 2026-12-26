@@ -274,24 +274,7 @@ static int is_false_ctrl(WPARAM vk, LPARAM l) {
         && (next.message == WM_KEYDOWN || next.message == WM_SYSKEYDOWN || next.message == WM_KEYUP || next.message == WM_SYSKEYUP)
         && next.wParam == VK_MENU && (next.lParam >> 24) & 1 && next.time == (DWORD)GetMessageTime();
 }
-static void on_key(WPARAM vk, LPARAM l, int pressed) {
-    WCHAR text[32];
-    int n = 0;
-    if (is_false_ctrl(vk, l)) return;
-    if (pressed) n = typed_by(vk, l, text, 32);
-    sync_mods();
-    if (vk == VK_PACKET) {
-        // Letters without a key, from another program or the touch keyboard.
-        if (n) push_text(event_of(NW_COMMIT), text, n);
-        return;
-    }
-    NwEvent e = event_of(NW_KEY);
-    e.code = code_of(vk, l);
-    e.flag = pressed;
-    e.repeat = pressed && (l >> 30) & 1;
-    push_text(e, text, n);
-}
-// A letter that no key press took: posted by another program, half a pair at a time.
+// A letter without a key. One beyond the first 65,536 comes as two halves, each with a press of its own.
 static void on_char(WCHAR c) {
     if (IS_HIGH_SURROGATE(c)) { s.high = c; return; }
     WCHAR pair[2] = { s.high, c };
@@ -300,7 +283,23 @@ static void on_char(WCHAR c) {
     if (!both && (c < 32 || c == 127 || IS_LOW_SURROGATE(c))) return;
     push_text(event_of(NW_COMMIT), both ? pair : pair + 1, both ? 2 : 1);
 }
-
+static void on_key(WPARAM vk, LPARAM l, int pressed) {
+    WCHAR text[32];
+    int n = 0;
+    if (is_false_ctrl(vk, l)) return;
+    if (pressed) n = typed_by(vk, l, text, 32);
+    sync_mods();
+    if (vk == VK_PACKET) {
+        // Letters without a key, from another program or the touch keyboard.
+        for (int i = 0; i < n; i++) on_char(text[i]);
+        return;
+    }
+    NwEvent e = event_of(NW_KEY);
+    e.code = code_of(vk, l);
+    e.flag = pressed;
+    e.repeat = pressed && (l >> 30) & 1;
+    push_text(e, text, n);
+}
 // -- input methods ----------------------------------------------------------------------------
 
 static void on_composition(LPARAM what) {
