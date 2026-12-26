@@ -89,22 +89,32 @@ fn greet(running: server.CanvasServer, config: server.ServerConfig, boards: Opti
 }
 
 fn run_serve(args: ServeArgs)
-    needs { server.ServeServices, std.sys.FsSys, std.sys.Signals, std.sys.Stdio, Sys }
+    needs { server.ServeServices, std.sys.Dns, std.sys.FsSys, std.sys.Signals, std.sys.Stdio, Sys }
     fails { Failure }
 {
+    if args.background { return serve_behind(args, args.given)? }
     let config = server_config(args)?
+    config.instance = new_instance()
     let data_dir = absolute(config.data_dir)
     let log = Log.open()
     // Found here: the callback may not read the environment.
     let boards = model.BoardList.for_user()
+    let notes = servers_dir()
+    let pid = std.sys.Process.pid().to_u64()
     try {
         server.start_server(
             config,
             { artboards => log_mirrored(artboards, config.default_project, log) },
-            { running => greet(running, config, boards, data_dir, log) },
+            { running => {
+                greet(running, config, boards, data_dir, log)
+                if notes is .Some(dir) {
+                    note_serving(dir, Serving { pid, url: running.url(), folder: (running.state.workspace ?? data_dir).clone(), instance: config.instance.clone() })
+                }
+            } },
         )?
     } catch {
         why => fail failure("cannot start the server: $why")
     }
+    if notes is .Some(dir) { forget_serving(dir, pid) }
     note("canvas: shutting down")
 }

@@ -117,6 +117,7 @@ const WIDTH_HELP: str = "Viewport width in CSS px [default: declared viewport, o
 const HEIGHT_HELP: str = "Viewport height in CSS px [default: declared viewport, or 1080]"
 const TOKEN_HELP: str = "Bearer token for authenticating with a remote canvas server"
 const JSON_HELP: str = "Print the result as JSON"
+const DIR_HELP: str = "Folder of .html artboards to work on. Uses the app or a server that has it open, or starts a server without a window"
 
 fn positional(id: str, value: str, help: str, check: Check, required: bool) -> Arg {
     Arg { id: id.clone(), value: value.clone(), help: help.clone(), check, required }
@@ -177,6 +178,18 @@ fn serve_command() -> Command {
         Arg { env: "NAPKIN_ALLOW_INSECURE_NO_AUTH", ..insecure },
         Arg { env: "NAPKIN_ALLOWED_ORIGINS", action: .Many, commas: true, ..origin },
         Arg { env: "NAPKIN_PUBLIC_URL", ..public_url },
+        flag("background", "Return once the server answers and print its address; `napkin stop` ends it"),
+    ])
+}
+
+fn status_command() -> Command {
+    command("status", "StatusArgs", "List the servers `napkin serve` runs on this machine", [flag("json", JSON_HELP)])
+}
+
+fn stop_command() -> Command {
+    command("stop", "StopArgs", "End a server that `napkin serve` runs on this machine", [
+        positional("dir", "DIR", "Folder whose server to end [default: the only one there is]", .Path, false),
+        Arg { conflicts: ["dir"], ..flag("all", "End all of them") },
     ])
 }
 
@@ -194,6 +207,7 @@ fn mcp_command() -> Command {
     let agent = option("agent", "AGENT", "Your display name on the board (live cursor, badges, claims, @Name tags)", .Agent)
     command("mcp", "McpArgs", "Bridge MCP (JSON-RPC over stdin/stdout) to a running canvas server", [
         Arg { env: "NAPKIN_URL", default: .Some(DEFAULT_URL), ..option("url", "URL", "Canvas server to bridge to", .Text) },
+        option("dir", "DIR", DIR_HELP, .Path),
         Arg { env: "NAPKIN_AGENT", ..agent },
         Arg { env: "NAPKIN_TOKEN", ..option("token", "TOKEN", TOKEN_HELP, .Text) },
     ])
@@ -279,6 +293,7 @@ fn api_command() -> Command {
         positional("op", "OP", "Operation, e.g. board.get, artboard.inspect, agent.claim (MCP names like board_get work too)", .Text, true),
         positional("body", "JSON", "JSON object body: inline, `-` for stdin, or `@file.json` [default: {}]", .Text, false),
         Arg { env: "NAPKIN_URL", default: .Some(DEFAULT_URL), ..option("url", "URL", "Canvas server", .Text) },
+        option("dir", "DIR", DIR_HELP, .Path),
         Arg { env: "NAPKIN_PROJECT", default: .Some("default"), ..project },
         Arg { env: "NAPKIN_BOARD", ..option("board", "BOARD", "Open board to call, by name, folder or id (see boards.list) [default: the one in front]", .Text) },
         Arg { env: "NAPKIN_AGENT", ..agent },
@@ -333,6 +348,8 @@ pub fn program() -> Command {
         commands: [
             open_command(),
             serve_command(),
+            status_command(),
+            stop_command(),
             boards_command(),
             mcp_command(),
             shot_command(),

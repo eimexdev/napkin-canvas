@@ -30,6 +30,8 @@ fn run(wanted: Request) needs { app.AppHost, std.sys.Dns, std.sys.FsSys, std.sys
     match wanted {
         .Open(args) => run_open(args)?
         .Serve(args) => run_serve(args)?
+        .Status(args) => run_status(args)
+        .Stop(args) => run_stop(args)?
         .Boards(args) => run_boards(args)?
         .Mcp(args) => run_mcp(args)?
         .Shot(args) => run_shot(args)?
@@ -74,7 +76,7 @@ pub fn main() -> u8 {
         }
         let exe = (try std.sys.Process.self_path()).ok() ?? ""
         let wanted = try { parse_args(command_line(args, exe), broken)? } catch { stop => return finish(stop) }
-        if wanted is .Serve(_) { sk.start_sparing() }
+        if wanted is .Serve(a) && !a.background { sk.start_sparing() }
         let done = false
         if draws(wanted) {
             scope {
