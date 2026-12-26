@@ -54,7 +54,8 @@ From the bottom up. A package may use only those above it in this table.
 | `watcher` | Finds artboards in a folder and reports changes, and tells the program's own writes from outside ones |
 | `web` | HTTP and SSE: connections, limits, streams |
 | `server` | Every operation an agent or the Web UI can call, presence, events and long polls, and the Web UI's files |
-| `mcp` | The stdio MCP bridge: tool names, schemas, descriptions and the `initialize` instructions |
+| `guides` | What agents read about designing on a board, and which of it fits a board. The Markdown in `pkg/guides/text` is carried in the program |
+| `mcp` | The stdio MCP bridge: tool names, schemas, descriptions and the `initialize` instructions. It answers `guide_get` itself, all else goes to the server |
 | `app` | The app: event loop, input, Edit mode, home screen, saving, frames, and `ThumbDiskCache` (the previews of a board's cards in `.canvas-data/thumbs`) |
 | `napkin` | The `napkin` binary and its commands |
 | `reftest` | A development tool: compares pairs of pages by their pixels, for `tools/wpt.py` and `tools/pages.py` |
@@ -93,7 +94,7 @@ The allocators of macOS and Linux keep large blocks that were freed, macOS every
 
 One server has many boards (`Boards`): each is an `AppState` with a store, a watcher and hubs of its own, and has an id made from its folder. The header `x-canvas-board`, or `?board=`, says which one a call is for; without it, the one in front. A bridge takes the board of its first answer and names it from then on, so an agent stays where it began. A closed board ends its waits and answers 410.
 
-Operations: `boards.list`, `board.use`, `board.get`, `card.add`, `card.update`, `card.delete`, `connect`, `disconnect`, `board.restore`, `show`, `draw`, `mentions`, `mention.reply`, `mention.done`, `mention.wait`, `artboard.list`, `artboard.open`, `artboard.create`, `artboard.duplicate`, `artboard.inspect`, `artboard.tree`, `artboard.patch`, `artboard.shot`, `export.pdf`, `fonts.list`, `font.install`, `projects.list`, `projects.create`, `file.read`, `file.write`, `selection.get`, `selection.set`, `agent.join`, `agent.cursor`, `agent.claim`, `agent.release`, `agent.broadcast`, `agents.list`, `events.wait`. [docs/MCP.md](docs/MCP.md) says what they are for and how errors look.
+Operations: `boards.list`, `board.use`, `board.get`, `card.add`, `card.update`, `card.delete`, `connect`, `disconnect`, `board.restore`, `show`, `draw`, `mentions`, `mention.reply`, `mention.done`, `mention.wait`, `artboard.list`, `artboard.open`, `artboard.create`, `artboard.duplicate`, `artboard.inspect`, `artboard.tree`, `artboard.patch`, `artboard.shot`, `export.pdf`, `fonts.list`, `font.install`, `projects.list`, `projects.create`, `file.read`, `file.write`, `selection.get`, `selection.set`, `agent.join`, `agent.cursor`, `agent.claim`, `agent.release`, `agent.broadcast`, `agents.list`, `events.wait`, `guide.get`. [docs/MCP.md](docs/MCP.md) says what they are for and how errors look.
 
 ## The app
 

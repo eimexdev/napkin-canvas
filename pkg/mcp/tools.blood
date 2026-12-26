@@ -4,7 +4,8 @@
 namespace mcp
 
 /// Every MCP tool name and the `POST /api/<op>` operation it calls, in catalogue order.
-pub const TOOL_OPS: [(str, str); 38] = [
+pub const TOOL_OPS: [(str, str); 39] = [
+    ("guide_get", "guide.get"),
     ("boards_list", "boards.list"),
     ("board_use", "board.use"),
     ("board_get", "board.get"),
@@ -71,6 +72,12 @@ pub fn tool_definitions() -> Vec<std.json.Value> {
 pub fn input_schema(tool_name: str) -> Option<std.json.Value> {
     if tool_to_op(tool_name) is .None { return .None }
     member(definition(tool_name), "inputSchema")
+}
+
+priv fn guide_topics() -> str {
+    let topics: Vec<str> = []
+    for guide in guides.GUIDES { topics.push(guide.topic.clone()) }
+    std.text.join(topics, ", ")
 }
 
 /// `project`: 1-64 of `A-Z a-z 0-9 _ -`.
@@ -374,8 +381,8 @@ priv fn definition(name: str) -> std.json.Value {
     let found = describe(name)
     let props: Vec<(str, std.json.Value)> = []
     for prop in found.props { props.push((prop.0.clone(), prop.1.clone())) }
-    props.push(("project", j(r#"{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$","description":"Board project. Defaults to the project you last passed in this session, else NAPKIN_PROJECT, else default. Keep it the same for every step."}"#)))
-    props.push(("agent", j(r#"{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]{0,23}$","description":"Your display name on the board, e.g. Fable, Codex or Cursor-2: your live cursor, badges and claims carry it and the person tags you with @Name. Pick one no other agent on this board uses and pass it on every call (it is remembered for this session once given)."}"#)))
+    props.push(("project", j(r#"{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$","description":"Board project; default: the last one you passed."}"#)))
+    props.push(("agent", j(r#"{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]{0,23}$","description":"Your name on the board, e.g. Codex-2. The same on every call, and used by no other agent."}"#)))
     let required: Vec<std.json.Value> = []
     for need in found.required { required.push(vstr(need)) }
     let schema = vobj([
@@ -643,6 +650,13 @@ priv fn check_number(schema: std.json.Value, n: f64, path: str) -> Option<str> {
 
 fn describe(name: str) -> Spec {
     match name {
+        "guide_get" => spec(
+            "Read a guide",
+            "Read how to do one kind of work well on this board, as Markdown. Read \"start\" before you use the other tools, once per session. Without a topic, or with an unknown one, you get the list of guides and when to read each. Needs no open board.",
+            [("topic", string("One of ${guide_topics()}."))],
+            [],
+        )
+        .read_only()
         "boards_list" => spec(
             "List the open boards",
             "List the boards open in the window, each a tab: id, name, folder, project, the agents on it, inFront (the person looks at it) and yours (your calls go to it). You stay on your board whatever is in front. Works also when your own board was closed.",
@@ -659,7 +673,7 @@ fn describe(name: str) -> Spec {
         .idempotent()
         "board_get" => spec(
             "Read the board",
-            "Read the board: every card (id, code such as 1A, kind, title, x/y/w/h, and htmlPath, viewport and order for artboards), edges (arrows, each with its own edge id), areas (spaces the person marked out and named, each with its box and the ids of the cards in it) and your open mentions. The person names cards by the code on their face (\"make 1B darker\") and areas by name (\"in Intro\"): find them here.",
+            "Read the board: every card (id, code such as 1A, kind, title, x/y/w/h, and htmlPath, viewport and order for artboards), edges (arrows, each with its own edge id), areas (spaces the person marked out and named, each with its box and the ids of the cards in it), your open mentions, and guides: the ones worth reading for this board, with the reason. The person names cards by the code on their face (\"make 1B darker\") and areas by name (\"in Intro\"): find them here.",
             [],
             [],
         )
@@ -757,7 +771,7 @@ fn describe(name: str) -> Spec {
         )
         "show" => spec(
             "Show files on the board",
-            "Put files on the board for the person to look at, side by side on one sheet under an optional title and text: 1-12 items, each an .html artboard or an image (png, jpg, gif, webp, avif, svg) given as a file path (absolute or project-relative), an http(s) url, or base64 data plus filename (the Mac app shows neither web URLs nor avif; the Web UI does). An html item becomes a live artboard at its viewport (preset or [w,h], default slide 1920x1080); sizes:[\"phone\",\"tablet\",\"desktop\"] shows one page once per size, captioned, for responsive review. Every card gets a short code (1A, 1B, 2A: sheet number, then letter), returned as code; the person names codes in chat. sequence:true chains the items with arrows (slides in order); after:\"1B\" places the sheet right of that card with an arrow from it (variants of what follows); in:\"Intro\" puts it in that area. Show a file once: later edits to it on disk repaint live.",
+            "Put files on the board for the person to look at, side by side on one sheet under an optional title and text: 1-12 items, each an .html artboard or an image (png, jpg, gif, webp, avif, svg) given as a file path (absolute or project-relative), an http(s) url, or base64 data plus filename (the Mac app shows neither web URLs nor avif; the Web UI does). An html item becomes a live artboard at its viewport (preset or [w,h], default slide 1920x1080); sizes:[\"phone\",\"tablet\",\"desktop\"] shows one page once per size, captioned (guide responsive). Every card gets a short code (1A, 1B, 2A: sheet number, then letter), returned as code; the person names codes in chat. sequence:true chains the items with arrows (slides in order); after:\"1B\" places the sheet right of that card with an arrow from it (variants of what follows); in:\"Intro\" puts it in that area. Show a file once: later edits to it on disk repaint live.",
             [
                 ("items", list(object([
                     ("path", id("File path, absolute or relative to the project folder.")),
@@ -838,7 +852,7 @@ fn describe(name: str) -> Spec {
         )
         "artboard_create" => spec(
             "Create an HTML artboard",
-            "Create a real .html file on disk in the workspace/project and add it to the board as a live artboard card. Pass html for a full HTML document, or omit html to generate a clean starter wrapping body and stylesheets. Omit path to auto-name the file. Returns the created file path and card with its id and code.",
+            "Create a real .html file on disk in the workspace/project and add it to the board as a live artboard card. Pass html for a full HTML document, or omit html to generate a clean starter wrapping body and stylesheets. Omit path to auto-name the file. Read guide brief first when no style is given; phone-screen, slides or responsive for the format. Returns the created file path and card with its id and code.",
             [
                 ("path", id("Relative .html path in the project folder, e.g. \"05-pricing.html\"; auto-named if omitted.")),
                 ("title", string("Document <title> and card title.")),
@@ -890,7 +904,7 @@ fn describe(name: str) -> Spec {
         .read_only()
         "artboard_patch" => spec(
             "Patch an artboard element",
-            "Surgically edit one element of an artboard's source file: writes a minimal byte-span diff (untouched markup and formatting stay byte-identical; the artboard repaints live). Target it with selector from artboard_inspect or selection_get. text replaces its text; style sets inline CSS properties ({\"color\":\"#111\",\"font-size\":\"64px\"}, null removes one); nudge:[dx,dy] moves and resize:[w,h] sizes it in CSS px; visible:false hides it; delete:true removes the element. Pass revision (from artboard_inspect) to refuse the patch if the file changed since, e.g. another agent edited it. For anything bigger than a tweak, edit the file directly. Returns the result and the file's new revision.",
+            "Surgically edit one element of an artboard's source file: writes a minimal byte-span diff (untouched markup and formatting stay byte-identical; the artboard repaints live). Target it with selector from artboard_inspect or selection_get. text replaces its text; style sets inline CSS properties ({\"color\":\"#111\",\"font-size\":\"64px\"}, null removes one); nudge:[dx,dy] moves and resize:[w,h] sizes it in CSS px; visible:false hides it; delete:true removes the element. Pass revision (from artboard_inspect) to refuse the patch if the file changed since, e.g. another agent edited it. For anything bigger than a tweak, edit the file directly; a value that several artboards share is changed in the style sheet (guide tokens). Returns the result and the file's new revision.",
             [
                 ("cardId", id(CARD_REF)),
                 ("selector", id("Element selector from artboard_inspect or selection_get.")),
@@ -907,7 +921,7 @@ fn describe(name: str) -> Spec {
         .destructive()
         "artboard_shot" => spec(
             "Screenshot an artboard",
-            "See an artboard: renders it natively (about 10 ms, no browser) and returns a PNG as image content, plus its size, revision, overflows (elements extending past the viewport or clipped by overflow ancestors), and netFailures (missing local images/CSS/fonts or blocked remote URLs) so you can catch visual bugs automatically. Look after every visual change before you say you are done. selector crops to one element; scale 0.1-4 (default 1; 0.5 for a quick look at a full slide, 2 for crisp detail of a small crop). Nothing is added to the board.",
+            "See an artboard: renders it natively (about 10 ms, no browser) and returns a PNG as image content, plus its size, revision, overflows (elements extending past the viewport or clipped by overflow ancestors), and netFailures (missing local images/CSS/fonts or blocked remote URLs) so you can catch visual bugs automatically. Look after every visual change; guide review says what to look for. selector crops to one element; scale 0.1-4 (default 1; 0.5 for a quick look at a full slide, 2 for crisp detail of a small crop). Nothing is added to the board.",
             [
                 ("cardId", id(CARD_REF)),
                 ("selector", id("Crop to this element.")),
@@ -918,7 +932,7 @@ fn describe(name: str) -> Spec {
         .read_only()
         "export_pdf" => spec(
             "Export a PDF",
-            "Export one or more artboards as a multi-page vector PDF with real, selectable text and clickable http(s)/mailto/tel links: pass cardIds in page order, or omit them for every artboard in deck order. out is the file to write (default: an export folder in the project). Returns path, pages, bytes, compression, renderMs, and cardIds.",
+            "Export one or more artboards as a multi-page vector PDF with real, selectable text and clickable http(s)/mailto/tel links: pass cardIds in page order, or omit them for every artboard in deck order. out is the file to write (default: an export folder in the project). Guide pdf says what stays vector and what suits print. Returns path, pages, bytes, compression, renderMs, and cardIds.",
             [
                 ("cardIds", list(id(CARD_REF), 1, 1000, "Artboards in page order.")),
                 ("out", id("Output .pdf path, absolute or project-relative.")),
@@ -934,7 +948,7 @@ fn describe(name: str) -> Spec {
         )
         "fonts_list" => spec(
             "List available fonts",
-            "List installed system fonts and locally cached Google Fonts (.canvas-data/fonts/) with their available weights, styles (normal/italic), and CSS paths.",
+            "List installed system fonts and locally cached Google Fonts (.canvas-data/fonts/) with their available weights, styles (normal/italic), and CSS paths. Check a family here before you use it: a missing font falls back without an error.",
             [
                 ("query", string("Case-insensitive substring filter on font family name.")),
                 ("source", one_of(["all", "system", "cached"], "Font source to list; default all.")),
@@ -945,7 +959,7 @@ fn describe(name: str) -> Spec {
         .read_only()
         "font_install" => spec(
             "Install a Google Font locally",
-            "Download a Google Font family (including Latin and Cyrillic subsets) and cache its CSS and font files locally in .canvas-data/fonts/ so artboards render it deterministically offline and in PDFs. Returns cssRelPath, ready-to-paste linkTag, weights, italic, and cached.",
+            "Download a Google Font family (including Latin and Cyrillic subsets) and cache its CSS and font files locally in .canvas-data/fonts/ so artboards render it deterministically offline and in PDFs. Returns cssRelPath, ready-to-paste linkTag, weights, italic, and cached. Guide typography has sizes that work.",
             [
                 ("family", id("Google Font family name, e.g. \"Manrope\", \"Instrument Serif\", \"Inter\".")),
                 ("weights", list(integer(100, 900, "CSS font weight (100-900)."), 1, 18, "Font weights to install (100-900); default [400, 500, 600, 700].")),
@@ -993,14 +1007,14 @@ fn describe(name: str) -> Spec {
         .idempotent()
         "selection_get" => spec(
             "Get the person's selection",
-            "What the person has selected on the canvas right now: card ids, the active artboard and, in artboard edit mode, the selected element (selector, tag, file, line, box). When they say \"this\", \"here\" or \"make that bigger\", start here. shot:true also returns a PNG of the selected element or artboard as image content.",
+            "What the person has selected on the canvas right now: card ids, the active artboard and, in artboard edit mode, the selected element (selector, tag, file, line, box). When they say \"this\", \"here\" or \"make that bigger\", start here (guide feedback). shot:true also returns a PNG of the selected element or artboard as image content.",
             [("shot", boolean("Include a PNG of the selection."))],
             [],
         )
         .read_only()
         "agents_list" => spec(
             "List agents and claims",
-            "Who is working on this board right now: every connected agent with name, color, status (idle, inspecting, editing, rendering, waiting_for_tag), cursor, the card or element it is on and its note, plus every active claim (target, holder, note, expiry). Check it before you start so two agents never take the same artboard.",
+            "Who is working on this board right now: every connected agent with name, color, status (idle, inspecting, editing, rendering, waiting_for_tag), cursor, the card or element it is on and its note, plus every active claim (target, holder, note, expiry). Check it before you start so two agents never take the same artboard (guide teamwork).",
             [],
             [],
         )

@@ -152,6 +152,8 @@ This section is written for the agent. If someone asked you to make slides, page
 
 **Find the board.** `napkin boards` lists the boards on this machine and their folders. The app serves its open boards at `http://127.0.0.1:4318` unless the person names another port. Each is a tab, and you stay on the one that was in front at your first call: `boards_list` shows them, `board_use` takes you to another. In the shell, name yours on every call: `napkin api OP --board NAME`. If nothing is running, start it with `napkin serve DIR` (no window) or `napkin open DIR`.
 
+**Guides.** The program carries short guides on designing well. Read `start` first: `guide_get {topic: "start"}` over MCP, `napkin guide start` in the shell. `napkin guide` lists the rest: a brief before the first file, type, layout, slides, phone screens, review and more.
+
 **The loop.** Every step works through MCP or in the shell.
 
 | Step | MCP tool | Shell |
@@ -191,7 +193,7 @@ Do step 4 after every visual change, before you say you are done. Step 3 returns
 - **Long answers are cut, and say so.** `artboard_inspect` on a whole artboard returns the first 40 elements without their styles, and `fonts_list` the first 60 families. A cut answer has `truncated: true`, the `total` and a `hint`. Ask with `selector`, `query` or `limit`, or use `artboard_tree` for an outline. For a first look, `artboard_shot` with `scale: 0.5` is enough.
 - **Use one name.** Pass the same `agent` name on every call. The person tags you with it (`@Codex`). `@agent` means any agent, and the first to take the note keeps it.
 - **On a shared board, claim before you edit and release after.** Never edit a file that another agent has claimed. If `artboard_patch` says the revision is stale, someone else changed the file: inspect it again, then retry.
-- **MCP is optional.** The 38 tool definitions take about 16,000 tokens of context. Everything also works through `napkin api`, `shot`, `inspect` and `patch`. `napkin api OP --fields` prints what an operation takes.
+- **MCP is optional.** The 39 tool definitions take about 14,000 tokens of context. Everything also works through `napkin api`, `shot`, `inspect` and `patch`. `napkin api OP --fields` prints what an operation takes.
 
 **The skill.** [`skills/napkin-canvas/SKILL.md`](skills/napkin-canvas/SKILL.md) is the longer version: every tool, and what HTML and CSS can be drawn. Copy the folder to where your agent keeps its skills, for example `cp -R skills/napkin-canvas ~/.claude/skills/`, or just read the file.
 
