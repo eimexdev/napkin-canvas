@@ -1,6 +1,6 @@
 # Napkin Canvas Architecture
 
-A native canvas for HTML artboards, written in [Blood](https://blood-lang.org). One program holds the macOS app, a headless server, an MCP bridge and the file commands. It has its own HTML and CSS engine; there is no browser and no JavaScript runtime in it.
+A native canvas for HTML artboards, written in [Blood](https://blood-lang.org). One program holds the app for macOS and Linux, a headless server, an MCP bridge and the file commands. It has its own HTML and CSS engine; there is no browser and no JavaScript runtime in it.
 
 ## Core design principles
 
@@ -39,7 +39,7 @@ From the bottom up. A package may use only those above it in this table.
 | `fontfiles` | Where the system keeps its font files |
 | `ras` | Turns `gfx` drawings into pixels on the CPU: screenshots, previews, the pictures in PDFs, and what `gpu` cannot draw |
 | `sk` | What the system is asked for, as above, and images that threads share and count |
-| `mac` | AppKit and Metal, as above, and `ImageIo`, which reads the files of image cards, HEIC, AVIF and TIFF among them. On Linux it reads nothing, and `pix` does |
+| `mac` | The window. On macOS AppKit and Metal, as above, and `ImageIo`, which reads the files of image cards, HEIC, AVIF and TIFF among them. On Linux X11, in C behind a small interface (`native/window.h`) and loaded when a window is opened, so that a server needs none of it. There a frame is drawn by `ras` and handed over as pixels, and `pix` reads the pictures |
 | `txt` | Lines of text: fonts and fallback, bidirectional text, line breaking, inline boxes and decorations |
 | `shot` | Pictures as pixels: which photos, fonts and glyphs `ras` needs for one, and what it keeps for the next |
 | `layout` | Boxes: block, float, inline, flex, grid, table, columns, positioned, formulas, and scroll areas |
@@ -54,7 +54,7 @@ From the bottom up. A package may use only those above it in this table.
 | `web` | HTTP and SSE: connections, limits, streams |
 | `server` | Every operation an agent or the Web UI can call, presence, events and long polls, and the Web UI's files |
 | `mcp` | The stdio MCP bridge: tool names, schemas, descriptions and the `initialize` instructions |
-| `app` | The macOS app: event loop, input, Edit mode, home screen, saving, Metal frames, and `ThumbDiskCache` (the previews of a board's cards in `.canvas-data/thumbs`) |
+| `app` | The app: event loop, input, Edit mode, home screen, saving, frames, and `ThumbDiskCache` (the previews of a board's cards in `.canvas-data/thumbs`) |
 | `napkin` | The `napkin` binary and its commands |
 | `reftest` | A development tool: compares pairs of pages by their pixels, for `tools/wpt.py` and `tools/pages.py` |
 

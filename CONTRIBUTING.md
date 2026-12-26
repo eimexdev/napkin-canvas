@@ -6,11 +6,11 @@ Thanks for looking. Bug reports, rendering mismatches and pull requests are all 
 
 You need [Blood](https://blood-lang.org), in the version `workspace.blood` names, and a C compiler
 (the Xcode command line tools, or `clang` on Linux). The
-native app builds on macOS (Apple Silicon); every headless command also builds on Linux.
+window on Linux also needs `libx11-dev`; without it everything else builds and works.
 
 ```bash
 curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-sh blood-install.sh --version 0.0.19
+sh blood-install.sh --version 0.0.22
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood pkg fetch                 # the packages of the standard distribution

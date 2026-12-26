@@ -12,7 +12,7 @@ Two kinds of agent land in this repository. Pick your case first.
 A native canvas for HTML artboards. Plain `.html` files in a folder are the design; the app lays
 them out on one board and repaints a file when it is saved. It is written in
 [Blood](https://blood-lang.org), with its own HTML and CSS engine and its own drawing. One workspace
-builds one binary, `napkin`: the macOS app, a headless server, an MCP bridge and the file commands
+builds one binary, `napkin`: the app (macOS and Linux), a headless server, an MCP bridge and the file commands
 (`shot`, `pdf`, `inspect`, `patch`). There is no browser engine and no JavaScript runtime anywhere
 in it. [ARCHITECTURE.md](ARCHITECTURE.md) has the long version.
 
@@ -55,16 +55,16 @@ Install the Blood toolchain named in `workspace.blood` (see [CONTRIBUTING.md](CO
 | `watcher` | The debounced file watcher, and telling the app's own writes from outside edits | `lib.blood` |
 | `web`, `server` | HTTP and SSE, and every operation agents call | `routes.blood`, `collab.blood` |
 | `mcp` | The stdio MCP bridge: tool names, schemas, descriptions, the `initialize` instructions | `tools.blood`, `server.blood` |
-| `app` | The macOS window: event loop, tabs, input, edit mode, home screen, saving, updates | `shell.blood`, `tabs.blood`, `board.blood`, `input.blood`, `home.blood`, `update.blood` |
+| `app` | The window: event loop, tabs, input, edit mode, home screen, saving, updates | `shell.blood`, `tabs.blood`, `board.blood`, `input.blood`, `home.blood`, `update.blood` |
 | `napkin` | The `napkin` binary and its subcommands | `main.blood` |
 | `gfx`, `gpu` | Drawings as plain values, and playing them on the graphics card for the window. `render/gpu_tests.blood` compares the result with `ras` | `gfx/canvas.blood`, `gpu/play.blood` |
 | `ras`, `shot`, `ot`, `pix` | Pixels on the CPU, a recording as a finished picture, font files and shaping, picture files | `ras/canvas.blood`, `shot/shot.blood`, `ot/face.blood`, `pix/photo.blood` |
-| `sk`, `mac` | What the system is asked for, and AppKit and Metal | `sk/system.blood`, `mac/window.blood` |
+| `sk`, `mac` | What the system is asked for, and the window: AppKit and Metal, or on Linux X11 in C behind `mac/native/window.h` | `sk/system.blood`, `mac/window.blood`, `mac/native.blood` |
 | `reftest` | A program that compares pages with each other | `main.blood` |
 
 Also: `examples/` (two sets that the README, the tests and CI all use), `skills/napkin-canvas/`
 (the skill agents load to use the product), `recipes/` (optional starter CSS and SVG),
-`packaging/macos/` (the app bundle's `Info.plist` and icon), `deploy/` (Docker, Caddy, systemd),
+`packaging/macos/` (the app bundle's `Info.plist` and icon), `packaging/linux/` (the menu entry that `scripts/install-linux.sh` installs), `deploy/` (Docker, Caddy, systemd),
 `install.sh` (what the README's one line runs: it installs the newest release),
 `docs/` (the pictures and the film in the README, and the pages it links to: [BOARD.md](docs/BOARD.md) on tools, shortcuts
 and editing, [CLI.md](docs/CLI.md) on commands and PDF export, [MCP.md](docs/MCP.md) on settings, tools and the HTTP API,
@@ -165,6 +165,7 @@ socket are not a real mouse: say so when you report what you tested.
 
 - **Tests must not depend on the fonts installed.** One that asks a generic family or a system font for letters beyond Latin sees other
   glyphs, or none, on the next machine. Give it a small font of its own (`pkg/txt/testdata`).
+- **Ctrl is Cmd outside of macOS.** There `mac` reports it as `meta`, so a shortcut is written once. `control` is never held on Linux.
 - **Files made for others to read.** `std.sys.Fs.write` makes files only their owner can read. For what a person or another program reads, use
   `std.sys.Fs.write_durable(path, bytes, .Stable)` or `write_atomic`.
 - **Names of source files.** `blood build` leaves out `*_test.blood`, `*_tests.blood`, `*_spec.blood` and `tests.blood`, though `blood check` reads
