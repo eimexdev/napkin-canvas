@@ -31,3 +31,33 @@ test "what serves a folder is read from the command line" {
         assert status.json
     }
 }
+
+test "a server that listens on every address, or on that of the network, is asked with GET and without curl" {
+    assert url_here("http://0.0.0.0:4318") == "http://127.0.0.1:4318" && url_here("http://[::]:80") == "http://[::1]:80"
+    assert url_here("http://192.168.0.2:4318") == "http://192.168.0.2:4318"
+    // Only there an address that is not loopback leads to this machine whatever its network.
+    if std.os.target() is .Windows { return }
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let port = std.sys.Net.local_port(listener)?
+        let (said, asked): (Option<std.json.Value>, str) = scope {
+            let server = fork { answer_once(listener) }
+            let said = health_of("http://0.0.0.0:$port")
+            (said, std.tasks.Task.join_ok(move server))
+        }
+        assert asked.starts_with("GET /health ")
+        let .Some(answer) = said else { fail failure("no answer") }
+        assert text_of(answer, "instance") == .Some("abc")
+    }
+}
+
+/// What the first to connect asks for; the answer is that of `/health`.
+fn answer_once(listener: std.os.Fd) -> str needs { std.sys.Net } {
+    let peer = std.sys.Net.accept(listener) catch { _ => return "" }
+    let got = std.bytes.Bytes.with_capacity(512)
+    let _ = std.sys.Net.recv_upto(peer, mut got, 4096) ?? 0
+    std.sys.Net.send(peer, std.bytes.of_str("HTTP/1.1 200 OK\r\ncontent-length: 18\r\n\r\n{\"instance\":\"abc\"}")) ?? ()
+    std.sys.Net.close(move peer) ?? ()
+    std.text.from_utf8_lossy(got.view_of())
+}

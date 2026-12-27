@@ -112,7 +112,7 @@ fn run_serve(args: ServeArgs)
             { running => {
                 greet(running, config, boards, data_dir, log)
                 if notes is .Some(dir) {
-                    note_serving(dir, Serving { pid, url: running.url(), folder: (running.state.workspace ?? data_dir).clone(), instance: config.instance.clone() })
+                    note_serving(dir, Serving { pid, url: url_here(running.url()), folder: (running.state.workspace ?? data_dir).clone(), instance: config.instance.clone() })
                 }
             } },
         )?

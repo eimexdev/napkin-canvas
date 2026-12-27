@@ -41,10 +41,13 @@ fn ask_to_end(dir: str, pid: u64) needs { std.sys.Fs, std.sys.Process } fails { 
     if std.os.target() is .Windows { std.sys.Fs.write(end_file(dir, pid), [])? } else { std.sys.Process.kill(pid, 15)? }
 }
 
-/// What `/health` answers at `url`.
-fn health_of(url: str) -> Option<std.json.Value> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } {
+/// `url` for programs on this machine: `0.0.0.0` is where a server listens, and Windows connects to no such address.
+fn url_here(url: str) -> str { url.replace("//0.0.0.0:", "//127.0.0.1:").replace("//[::]:", "//[::1]:") }
+
+/// What `/health` answers at `url`, an address of this machine: never through a proxy, whatever the server listens on.
+fn health_of(url: str) -> Option<std.json.Value> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock } {
     let .Ok(at) = read_url("$url/health") else { return .None }
-    let .Some(answer) = (try post(Post { url: at.clone(), headers: [], body: "", seconds: 3, method: "GET" })).ok() else { return .None }
+    let .Some(answer) = (try post_here(Post { url: at.clone(), headers: [], body: "", seconds: 3, method: "GET" })).ok() else { return .None }
     if answer.status != 200 { return .None }
     mcp.parse_json(answer.body.view_of()).ok()
 }
@@ -87,6 +90,11 @@ fn start_behind(args: Vec<str>) -> Serving
         if (try read_text(std.path.join(dir, "$pid.json"))).ok() is .Some(text) {
             if (try std.json.decode<Serving>(text)).ok() is .Some(s) && is_alive(s) { found = .Some(s.clone()) }
         }
+    }
+    // Nobody would know of it, and it keeps the port.
+    if found is .None {
+        child.abort()
+        fail failure("the server did not start. Without --background, `napkin serve` says why")
     }
     match move child.detach() {
         .Ok(_) => {}
