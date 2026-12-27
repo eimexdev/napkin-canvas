@@ -99,6 +99,8 @@ pub struct ApiArgs {
     url: str
     dir: Option<str> = .None
     project: str
+    /// Whether somebody named it, here or in `NAPKIN_PROJECT`.
+    project_given: bool = false
     /// The board, when it is not the one in front.
     board: Option<str>
     agent: Option<str>
@@ -240,6 +242,7 @@ fn request(name: str, m: Matches) -> Request {
             url: text(m, "url"),
             dir: m.value("dir"),
             project: text(m, "project"),
+            project_given: m.given("project"),
             board: m.value("board"),
             agent: m.value("agent"),
             token: m.value("token"),

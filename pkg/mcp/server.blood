@@ -791,11 +791,12 @@ pub fn run_stdio(base_url: str, default_agent: Option<str>)
     needs { Transport, std.sys.Env, std.sys.Stdio, std.tasks.Tasks }
     fails { McpError }
 {
-    run_stdio_with_token(base_url, default_agent, canvas_token_from_env())?
+    run_stdio_with_token(base_url, default_agent, canvas_token_from_env(), "default")?
 }
 
-/// [[run_stdio]] with an explicit bearer `token` (falling back to `NAPKIN_TOKEN` when `.None`).
-pub fn run_stdio_with_token(base_url: str, default_agent: Option<str>, token: Option<str>)
+/// [[run_stdio]] with an explicit bearer `token` (falling back to `NAPKIN_TOKEN` when `.None`), and the
+/// `project` to use when `NAPKIN_PROJECT` names none.
+pub fn run_stdio_with_token(base_url: str, default_agent: Option<str>, token: Option<str>, project: str)
     needs { Transport, std.sys.Env, std.sys.Stdio, std.tasks.Tasks }
     fails { McpError }
 {
@@ -803,9 +804,9 @@ pub fn run_stdio_with_token(base_url: str, default_agent: Option<str>, token: Op
     if agent is .None { agent = std.sys.Env.var("NAPKIN_AGENT") }
     let secret = token.clone()
     if secret is .None { secret = canvas_token_from_env() }
-    let server = McpServer.with_token(base_url, agent, secret)
-    if std.sys.Env.var("NAPKIN_PROJECT") is .Some(project) {
-        server = server.with_default_project(project)
+    let server = McpServer.with_token(base_url, agent, secret).with_default_project(project)
+    if std.sys.Env.var("NAPKIN_PROJECT") is .Some(named) {
+        server = server.with_default_project(named)
     }
     let events: std.sync.Channel<Event> = std.sync.Channel.new(0)
     defer events.close_drain({ move _ => () })
@@ -824,5 +825,5 @@ pub fn run(base_url: str, default_agent: Option<str>, token: Option<str>)
     needs { Transport, std.sys.Env, std.sys.Stdio, std.tasks.Tasks }
     fails { McpError }
 {
-    run_stdio_with_token(base_url, default_agent, token)?
+    run_stdio_with_token(base_url, default_agent, token, "default")?
 }
