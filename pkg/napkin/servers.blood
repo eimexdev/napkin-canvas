@@ -15,6 +15,8 @@ struct Serving {
     folder: str
     /// The project whose files are those of the folder.
     project: str
+    /// Whether the pages in the folder are on the board. Without a board's folder it is where the data is.
+    watched: bool
     /// Different for each start.
     start: str
 }
@@ -131,13 +133,13 @@ fn let_go(move held: Option<std.os.Fd>) needs { std.sys.Fs } {
     }
 }
 
-/// The server of `folder`. One that is there and does not answer is an error: another beside it would write the same files.
-fn server_of(dir: str, folder: str) -> Option<Serving>
+/// The server of `folder`, as the folder of a board when it is `watched`. One that is there and does not answer is an error: another beside it would write the same files.
+fn server_of(dir: str, folder: str, watched: bool) -> Option<Serving>
     needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } fails { Failure }
 {
     let found = look_for_servers(dir)
-    for s in found.running { if s.folder == folder { return .Some(s.clone()) } }
-    for s in found.silent { if s.folder == folder { fail does_not_answer(s) } }
+    for s in found.running { if s.folder == folder && s.watched == watched { return .Some(s.clone()) } }
+    for s in found.silent { if s.folder == folder && s.watched == watched { fail does_not_answer(s) } }
     .None
 }
 
@@ -203,9 +205,30 @@ fn server_for(dir: str) -> Place
     }
     let held = hold_folder(notes, folder)
     defer let_go(move held)
-    if server_of(notes, folder)? is .Some(s) { return s.place() }
+    if server_of(notes, folder, true)? is .Some(s) { return s.place() }
+    for url in window_urls(notes) { if open_board(url, folder) is .Some(place) { return place.clone() } }
     if open_board(DEFAULT_URL, folder) is .Some(place) { return place.clone() }
     start_behind(["serve", folder, "--port", "0"])?.place()
+}
+
+fn window_file(dir: str, pid: u64) -> str { std.path.join(dir, "$pid.window") }
+
+/// Notes where the boards of a window are, which is any port when another window has the usual one. Nothing ends a window by its note.
+fn note_window(dir: str, pid: u64, url: str) needs { std.sys.Fs } {
+    std.sys.Fs.make_dir_all(dir) ?? ()
+    std.sys.Fs.write_durable(window_file(dir, pid), std.bytes.of_str(url_here(url)), .Stable) ?? ()
+}
+
+/// Where the windows of this machine are. Notes of those that are gone are cleared away.
+fn window_urls(dir: str) -> Vec<str> needs { std.sys.Fs, std.sys.Net } {
+    let out: Vec<str> = []
+    for entry in (try std.sys.Fs.list(dir)).ok() ?? [] {
+        if !entry.name.ends_with(".window") { continue }
+        let path = std.path.join(dir, entry.name)
+        let .Some(url) = (try read_text(path)).ok() else { continue }
+        if nobody_listens(url) { std.sys.Fs.remove(path) ?? () } else { out.push(url.clone()) }
+    }
+    out
 }
 
 /// The board of `folder` on the server at `url`, when it is open there.
@@ -229,11 +252,12 @@ fn serve_behind(args: ServeArgs, given: Vec<str>)
 {
     let line: Vec<str> = []
     for a in given { if a != "--background" { line.push(a.clone()) } }
-    let folder = served_folder(server_config(args)?)
+    let config = server_config(args)?
+    let folder = served_folder(config)
     let notes = servers_dir() ?? fail failure("there is no home folder to note a server in: set NAPKIN_HOME")
     let held = hold_folder(notes, folder)
     defer let_go(move held)
-    if server_of(notes, folder)? is .Some(s) {
+    if server_of(notes, folder, config.workspace_dir.is_some())? is .Some(s) {
         println(s.url)
         return note("canvas: ${model.display_path(folder)} is served already (pid ${s.pid})")
     }
@@ -271,10 +295,11 @@ fn run_stop(args: StopArgs)
         if chosen.is_empty() { for s in found.silent { if s.folder == folder { fail does_not_answer(s) } } }
         if chosen.is_empty() { fail failure("no server runs for $dir. `napkin status` lists them") }
     } else {
-        if list.len() > 1 && !args.all { fail failure("${list.len()} servers are running. Name a folder, or stop them with --all. `napkin status` lists them") }
+        let count = list.len() + found.silent.len()
+        if count > 1 && !args.all { fail failure("$count servers are running. Name a folder, or stop them with --all. `napkin status` lists them") }
         if list.is_empty() {
-            if found.silent.len() > 0 { fail does_not_answer(found.silent[0]) }
-            return println("No servers are running.")
+            if found.silent.len() == 1 && !args.all { fail does_not_answer(found.silent[0]) }
+            if found.silent.is_empty() { return println("No servers are running.") }
         }
         chosen = list.clone()
     }
@@ -287,5 +312,10 @@ fn run_stop(args: StopArgs)
             std.sys.Clock.sleep(std.time.Duration { ns: 50_000_000 })
         }
         println("Stopped ${s.url}  ${model.display_path(s.folder)}")
+    }
+    if args.all && found.silent.len() > 0 {
+        let why: Vec<str> = []
+        for s in found.silent { why.push(does_not_answer(s).message.clone()) }
+        fail failure(std.text.join(why, "\n"))
     }
 }

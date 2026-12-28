@@ -6,13 +6,13 @@ test "a note that a killed server left behind is cleared away, and counts for no
         defer std.test.TempDir.close_quiet(move temp)
         let dir = std.path.join(temp.path(), "servers")
         // Nothing listens on port 1. The process is this one: a number alone must not be enough to be taken for a server.
-        let gone = Serving { pid: std.sys.Process.pid().to_u64(), url: "http://127.0.0.1:1", folder: "/work/deck", project: "default", start: "abc" }
+        let gone = Serving { pid: std.sys.Process.pid().to_u64(), url: "http://127.0.0.1:1", folder: "/work/deck", project: "default", watched: true, start: "abc" }
         note_serving(dir, gone)
         std.sys.write_text(std.path.join(dir, "half.json"), "{\"pid\":")?
         assert std.sys.Fs.list(dir)?.len() == 2
         let found = look_for_servers(dir)
         assert found.running.is_empty() && found.silent.is_empty() && std.sys.Fs.list(dir)?.is_empty()
-        assert health(Serving { pid: 1, url: "http://127.0.0.1:1", folder: "", project: "", start: "" }) == .Gone
+        assert health(Serving { pid: 1, url: "http://127.0.0.1:1", folder: "", project: "", watched: true, start: "" }) == .Gone
         assert look_for_servers(std.path.join(temp.path(), "none")).running.is_empty()
     }
 }
@@ -25,7 +25,7 @@ test "a note with the number of another program counts for nobody, and a server 
         let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
         defer std.sys.Net.close_quiet(move listener)
         let me = std.sys.Process.pid().to_u64()
-        let deck = Serving { pid: me, url: "http://127.0.0.1:${std.sys.Net.local_port(listener)?}", folder: "/work/deck", project: "default", start: "abc" }
+        let deck = Serving { pid: me, url: "http://127.0.0.1:${std.sys.Net.local_port(listener)?}", folder: "/work/deck", project: "default", watched: true, start: "abc" }
         note_serving(dir, deck)
         let said = "{\"instance\":\"${instance_of(me, "abc")}\"}"
 
@@ -103,7 +103,7 @@ fn answer_once(listener: std.os.Fd, status: str, body: str) -> str needs { std.s
 
 test "a folder that is served as another project than `default` is asked for under that one" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
-        let place = Serving { pid: 1, url: "http://127.0.0.1:5000", folder: "/work/deck", project: "slides", start: "abc" }.place()
+        let place = Serving { pid: 1, url: "http://127.0.0.1:5000", folder: "/work/deck", project: "slides", watched: true, start: "abc" }.place()
         assert place.url == "http://127.0.0.1:5000" && place.project == "slides"
 
         let .Api(call) = typed(["api", "board.get", "--dir", "/work/deck"])? else { fail failure("unexpected") }
@@ -111,10 +111,14 @@ test "a folder that is served as another project than `default` is asked for und
         let .Api(named) = typed(["api", "board.get", "--dir", "/work/deck", "--project", "default"])? else { fail failure("unexpected") }
         assert named.project_at(place) == "default"
 
-        // The app, with the folder open as a tab.
+        // The app, with the folder open as a tab, and the note of a window that is gone.
+        let temp = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move temp)
         let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
         defer std.sys.Net.close_quiet(move listener)
         let url = "http://127.0.0.1:${std.sys.Net.local_port(listener)?}"
+        note_window(temp.path(), 7, "http://127.0.0.1:1")
+        assert window_urls(temp.path()).is_empty() && std.sys.Fs.list(temp.path())?.is_empty()
         let open = scope {
             let app = fork { answer_once(listener, "200 OK", "{\"boards\":[{\"id\":\"b1\",\"folder\":\"/work/deck\",\"project\":\"slides\"}]}") }
             let open = open_board(url, "/work/deck")
