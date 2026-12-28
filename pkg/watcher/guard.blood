@@ -8,6 +8,9 @@ pub const SELF_WRITE_TTL: std.time.Duration = std.time.Duration { ns: 3000000000
 /// Pending self-write hashes remembered per path (rapid successive saves of one file).
 priv const MAX_MARKS_PER_PATH: u64 = 16
 
+/// The time of a mark that lasts until it is let go.
+priv const HELD: u64 = 0xffffffffffffffff
+
 priv struct Mark {
     priv hash: str,
     priv at_ns: u64,
@@ -78,6 +81,24 @@ pub fn SelfWriteGuard.is_self_write(g: SelfWriteGuard, path: str, current_sha256
     let now: u64 = std.sys.Clock.now()
     let ttl: u64 = g.ttl_ns
     std.sync.Shared.with_mutex(g.marks, { mut m => has_mark(mut m, key, hash, now, ttl) })
+}
+
+/// Has the marks for `path` last until [[watcher.SelfWriteGuard.let_go]] or [[watcher.SelfWriteGuard.forget]]: for a file that
+/// is there before what belongs to it is saved, and nobody knows how long that takes.
+pub fn SelfWriteGuard.hold(g: SelfWriteGuard, path: str) needs { std.sys.Fs } { g.stamp(path, HELD) }
+
+/// The marks for `path` last as long as if it had just been written.
+pub fn SelfWriteGuard.let_go(g: SelfWriteGuard, path: str) needs { std.sys.Fs, std.sys.Clock } { g.stamp(path, std.sys.Clock.now()) }
+
+priv fn SelfWriteGuard.stamp(g: SelfWriteGuard, path: str, at_ns: u64) needs { std.sys.Fs } {
+    let key: str = guard_key(path)
+    std.sync.Shared.with_mutex(g.marks, { mut m =>
+        if m.by_path.lookup(key) is .Some(entries) {
+            let stamped: Vec<Mark> = []
+            for mark in entries { stamped.push(Mark { hash: mark.hash.clone(), at_ns }) }
+            m.by_path.insert(key.clone(), stamped)
+        }
+    })
 }
 
 /// Drops every mark for `path`.

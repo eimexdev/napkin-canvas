@@ -119,7 +119,7 @@ needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random } fails { ServerE
     if state.workspace.is_none() { return move state }
     let found = state.discovered_artboards()
     let synced: Result<Vec<model.Card>, model.ModelError> = provide { model.StoreListener = StoreEvents(state.collab) } {
-        try sync_workspace(state.store, state.config.default_project, found)
+        try sync_workspace(state.store, state.config.default_project, found, Set.new())
     }
     if synced is .Err(why) {
         state.release()

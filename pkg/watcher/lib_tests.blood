@@ -338,6 +338,16 @@ test "self-write guard matches the exact hash within its TTL" {
             assert short.is_self_write(path, hash_of("ours"))
             std.sys.Clock.Test.advance(std.time.millis(80))
             assert !short.is_self_write(path, hash_of("ours"))
+
+            // One that is held lasts, and as long as any other once it is let go.
+            short.mark_self_write(path, std.bytes.of_str("ours"))
+            short.hold(path)
+            std.sys.Clock.Test.advance(std.time.millis(80))
+            assert short.is_self_write(path, hash_of("ours")) && !short.is_self_write(path, hash_of("theirs"))
+            short.let_go(path)
+            assert short.is_self_write(path, hash_of("ours"))
+            std.sys.Clock.Test.advance(std.time.millis(80))
+            assert !short.is_self_write(path, hash_of("ours"))
             short.release()
         })?
     }

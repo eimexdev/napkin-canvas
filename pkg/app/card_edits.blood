@@ -150,6 +150,8 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
         }
     }
     v.copy_files = outcome.created_files.clone()
+    // The cards are saved when they are let go, whenever that is.
+    for path in v.copy_files { v.manager.guard.hold(path) }
     v.it.drag_copies(outcome.new_ids, v.board, before)
     v.dirty = true
     v.publish_selection()
@@ -159,9 +161,18 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
 
 /// Esc took the copies off the board again. Nothing else has their files yet.
 fn BoardView.drop_copies(mut v: BoardView) needs { std.sys.Fs } {
-    for path in v.copy_files { std.sys.Fs.remove(path) ?? () }
+    for path in v.copy_files {
+        std.sys.Fs.remove(path) ?? ()
+        v.manager.guard.forget(path)
+    }
     v.copy_files.clear()
     v.dirty = true
+}
+
+/// The copies stay where they were let go.
+fn BoardView.keep_copies(mut v: BoardView) needs { std.sys.Clock, std.sys.Fs } {
+    for path in v.copy_files { v.manager.guard.let_go(path) }
+    v.copy_files.clear()
 }
 
 // ---- as a picture
