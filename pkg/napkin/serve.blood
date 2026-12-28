@@ -25,6 +25,15 @@ fn server_config(args: ServeArgs) -> server.ServerConfig needs { std.sys.Fs, Sys
     }
 }
 
+/// What a server is known by: the folder of its board, or where it keeps its data when it has none.
+fn served_folder(config: server.ServerConfig) -> str needs { std.sys.Fs, std.sys.FsSys, Sys } {
+    if config.workspace_dir is .Some(folder) { return folder.clone() }
+    let data = absolute(config.data_dir)
+    // The server makes it too. Only what is there has one name.
+    std.sys.Fs.make_dir_all(data) ?? ()
+    real_path(data) ?? data
+}
+
 /// An address without white space around it and slashes after it, if there is one.
 fn without_slashes(url: Option<str>) -> Option<str> {
     let clean = trimmed(url ?? "")
@@ -94,13 +103,15 @@ fn run_serve(args: ServeArgs)
 {
     if args.background { return serve_behind(args, args.given)? }
     let config = server_config(args)?
-    config.instance = new_instance()
     let data_dir = absolute(config.data_dir)
     let log = Log.open()
     // Found here: the callback may not read the environment.
     let boards = model.BoardList.for_user()
     let notes = servers_dir()
+    let folder = served_folder(config)
     let pid = std.sys.Process.pid().to_u64()
+    let start = new_start()
+    config.instance = instance_of(pid, start)
     if std.os.target() is .Windows && notes is .Some(dir) {
         config.end_file = end_file(dir, pid)
         std.sys.Fs.remove(config.end_file) ?? ()
@@ -112,7 +123,7 @@ fn run_serve(args: ServeArgs)
             { running => {
                 greet(running, config, boards, data_dir, log)
                 if notes is .Some(dir) {
-                    note_serving(dir, Serving { pid, url: url_here(running.url()), folder: (running.state.workspace ?? data_dir).clone(), project: config.default_project.clone(), instance: config.instance.clone() })
+                    note_serving(dir, Serving { pid, url: url_here(running.url()), folder: folder.clone(), project: config.default_project.clone(), start: start.clone() })
                 }
             } },
         )?

@@ -6,13 +6,52 @@ test "a note that a killed server left behind is cleared away, and counts for no
         defer std.test.TempDir.close_quiet(move temp)
         let dir = std.path.join(temp.path(), "servers")
         // Nothing listens on port 1. The process is this one: a number alone must not be enough to be taken for a server.
-        let gone = Serving { pid: std.sys.Process.pid().to_u64(), url: "http://127.0.0.1:1", folder: "/work/deck", project: "default", instance: "abc" }
+        let gone = Serving { pid: std.sys.Process.pid().to_u64(), url: "http://127.0.0.1:1", folder: "/work/deck", project: "default", start: "abc" }
         note_serving(dir, gone)
         std.sys.write_text(std.path.join(dir, "half.json"), "{\"pid\":")?
         assert std.sys.Fs.list(dir)?.len() == 2
-        assert running_servers(dir).is_empty() && std.sys.Fs.list(dir)?.is_empty()
-        assert !is_alive(Serving { pid: 1, url: "http://127.0.0.1:1", folder: "", project: "", instance: "" })
-        assert running_servers(std.path.join(temp.path(), "none")).is_empty()
+        let found = look_for_servers(dir)
+        assert found.running.is_empty() && found.silent.is_empty() && std.sys.Fs.list(dir)?.is_empty()
+        assert health(Serving { pid: 1, url: "http://127.0.0.1:1", folder: "", project: "", start: "" }) == .Gone
+        assert look_for_servers(std.path.join(temp.path(), "none")).running.is_empty()
+    }
+}
+
+test "a note with the number of another program counts for nobody, and a server that is busy keeps its note" {
+    provide { std.sys.Host, Sys, std.tasks.PoolTasks } {
+        let temp = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move temp)
+        let dir = std.path.join(temp.path(), "servers")
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let me = std.sys.Process.pid().to_u64()
+        let deck = Serving { pid: me, url: "http://127.0.0.1:${std.sys.Net.local_port(listener)?}", folder: "/work/deck", project: "default", start: "abc" }
+        note_serving(dir, deck)
+        let said = "{\"instance\":\"${instance_of(me, "abc")}\"}"
+
+        let (found, _) = scope {
+            let server = fork { answer_once(listener, "200 OK", said) }
+            let found = look_for_servers(dir)
+            (found, std.tasks.Task.join_ok(move server))
+        }
+        assert found.running == [deck.clone()] && found.silent.is_empty()
+
+        // Process 1 runs too, and is not what answers there.
+        let other = deck.clone()
+        other.pid = 1
+        let (health_of_other, _) = scope {
+            let server = fork { answer_once(listener, "200 OK", said) }
+            let said = health(other)
+            (said, std.tasks.Task.join_ok(move server))
+        }
+        assert health_of_other == .Gone
+
+        let (busy, _) = scope {
+            let server = fork { answer_once(listener, "503 Service Unavailable", "{}") }
+            let busy = look_for_servers(dir)
+            (busy, std.tasks.Task.join_ok(move server))
+        }
+        assert busy.running.is_empty() && busy.silent == [deck.clone()] && std.sys.Fs.list(dir)?.len() == 1
     }
 }
 
@@ -42,7 +81,7 @@ test "a server that listens on every address, or on that of the network, is aske
         defer std.sys.Net.close_quiet(move listener)
         let port = std.sys.Net.local_port(listener)?
         let (said, asked): (Option<std.json.Value>, str) = scope {
-            let server = fork { answer_once(listener, "{\"instance\":\"abc\"}") }
+            let server = fork { answer_once(listener, "200 OK", "{\"instance\":\"abc\"}") }
             let said = health_of("http://0.0.0.0:$port")
             (said, std.tasks.Task.join_ok(move server))
         }
@@ -53,20 +92,19 @@ test "a server that listens on every address, or on that of the network, is aske
 }
 
 /// What the first to connect asks for, who gets `body`.
-fn answer_once(listener: std.os.Fd, body: str) -> str needs { std.sys.Net } {
+fn answer_once(listener: std.os.Fd, status: str, body: str) -> str needs { std.sys.Net } {
     let peer = std.sys.Net.accept(listener) catch { _ => return "" }
     let got = std.bytes.Bytes.with_capacity(512)
     let _ = std.sys.Net.recv_upto(peer, mut got, 4096) ?? 0
-    std.sys.Net.send(peer, std.bytes.of_str("HTTP/1.1 200 OK\r\ncontent-length: ${body.len()}\r\n\r\n$body")) ?? ()
+    std.sys.Net.send(peer, std.bytes.of_str("HTTP/1.1 $status\r\ncontent-length: ${body.len()}\r\n\r\n$body")) ?? ()
     std.sys.Net.close(move peer) ?? ()
     std.text.from_utf8_lossy(got.view_of())
 }
 
 test "a folder that is served as another project than `default` is asked for under that one" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
-        let deck: Vec<Serving> = [Serving { pid: 1, url: "http://127.0.0.1:5000", folder: "/work/deck", project: "slides", instance: "abc" }]
-        let .Some(place) = place_of(deck, "/work/deck") else { fail failure("no server") }
-        assert place.url == "http://127.0.0.1:5000" && place.project == "slides" && place_of(deck, "/work") is .None
+        let place = Serving { pid: 1, url: "http://127.0.0.1:5000", folder: "/work/deck", project: "slides", start: "abc" }.place()
+        assert place.url == "http://127.0.0.1:5000" && place.project == "slides"
 
         let .Api(call) = typed(["api", "board.get", "--dir", "/work/deck"])? else { fail failure("unexpected") }
         assert call.project_at(place) == "slides"
@@ -78,7 +116,7 @@ test "a folder that is served as another project than `default` is asked for und
         defer std.sys.Net.close_quiet(move listener)
         let url = "http://127.0.0.1:${std.sys.Net.local_port(listener)?}"
         let open = scope {
-            let app = fork { answer_once(listener, "{\"boards\":[{\"id\":\"b1\",\"folder\":\"/work/deck\",\"project\":\"slides\"}]}") }
+            let app = fork { answer_once(listener, "200 OK", "{\"boards\":[{\"id\":\"b1\",\"folder\":\"/work/deck\",\"project\":\"slides\"}]}") }
             let open = open_board(url, "/work/deck")
             let _ = std.tasks.Task.join_ok(move app)
             open
