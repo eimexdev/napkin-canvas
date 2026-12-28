@@ -235,10 +235,11 @@ def behind(s):
     deck = s.dir / "deck two"
     shutil.copytree(s.deck, deck, ignore=shutil.ignore_patterns(".canvas-data"))
     before = processes()
-    code, out, err = s.run("serve", deck, "--background")
+    code, out, err = s.run("serve", deck, "--port", "0", "--background")
     url = out.strip()
-    check("serve --background gives its address and lets go", code == 0 and url.startswith("http://127.0.0.1:"), out + err)
-    code, out, err = s.run("serve", str(deck).upper(), "--background")
+    # Without it `--dir` would ask whatever is on the usual port.
+    if not check("serve --background gives its address and lets go", code == 0 and url.startswith("http://127.0.0.1:"), out + err): return
+    code, out, err = s.run("serve", str(deck).upper(), "--port", "0", "--background")
     check("a second start finds the first", code == 0 and out.strip() == url, out + err)
     code, out, err = s.run("api", "board.get", "--dir", deck)
     check("api --dir", code == 0 and "cards" in out, out[:300] + err)

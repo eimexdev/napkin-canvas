@@ -1,0 +1,28 @@
+/// The port the window is tested through on Windows, tried wherever there is a network.
+namespace app
+
+test "a port for testing ends when it cannot be told, and waits for nobody who says nothing" {
+    provide { std.sys.Host, std.tasks.PoolTasks, mac.Waker } {
+        let temp = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move temp)
+        let untold = Qa.new("${temp.path()}/none/qa")
+        untold.listen_on_port()
+        assert untold.port.load(.SeqCst) == 0
+        untold.release()
+
+        let q = Qa.new("${temp.path()}/qa")
+        let took = scope {
+            let listening = fork { q.listen_on_port() }
+            while q.port.load(.SeqCst) == 0 { std.sys.Clock.sleep(std.time.Duration { ns: 1_000_000 }) }
+            let idle = try std.sys.Net.connect(std.sys.SocketAddr.localhost(q.port.load(.SeqCst)), .None)
+            std.sys.Clock.sleep(std.time.Duration { ns: 50_000_000 })
+            let from = std.sys.Clock.now()
+            q.asked.close()
+            std.tasks.Task.join_ok(move listening)
+            if move idle is .Ok(fd) { std.sys.Net.close_quiet(move fd) }
+            std.sys.Clock.now() - from
+        }
+        assert took < 2 * QA_ASK_NS
+        q.release()
+    }
+}

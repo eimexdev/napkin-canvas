@@ -344,17 +344,23 @@ void nw_ime_at(double x, double y, double w, double h) {
 
 // -- files of others --------------------------------------------------------------------------
 
-// The paths in `list`, with a NUL after each.
-static char* paths_of(HDROP list, uint32_t* count, size_t* len) {
+// Any program can hand over a list, of any length.
+#define MOST_PATHS ((size_t)1 << 20)
+
+// The paths in `list`, with a NUL after each. None when they take more than `most` bytes.
+static char* paths_of(HDROP list, size_t most, uint32_t* count, size_t* len) {
     UINT n = DragQueryFileW(list, 0xffffffff, NULL, 0);
     char* out = NULL;
     *count = 0;
     *len = 0;
     for (UINT i = 0; i < n; i++) {
         UINT units = DragQueryFileW(list, i, NULL, 0);
+        // A unit takes a byte or more.
+        if (units >= most - *len) goto too_much;
         WCHAR* wide = malloc(((size_t)units + 1) * sizeof(WCHAR));
         size_t bytes = 0;
         char* path = wide && DragQueryFileW(list, i, wide, units + 1) ? utf8_of(wide, (int)units, &bytes) : NULL;
+        if (path && bytes >= most - *len) { free(path); free(wide); goto too_much; }
         char* more = path ? realloc(out, *len + bytes + 1) : NULL;
         if (more) {
             out = more;
@@ -367,6 +373,11 @@ static char* paths_of(HDROP list, uint32_t* count, size_t* len) {
         free(wide);
     }
     return out;
+too_much:
+    free(out);
+    *count = 0;
+    *len = 0;
+    return NULL;
 }
 
 static HRESULT STDMETHODCALLTYPE drop_query(IDropTarget* me, REFIID id, void** out) {
@@ -423,7 +434,7 @@ static HRESULT STDMETHODCALLTYPE drop_drop(IDropTarget* me, IDataObject* data, D
     size_t len = 0;
     uint32_t count = 0;
     if (files_in(data, &files)) {
-        paths = paths_of((HDROP)files.hGlobal, &count, &len);
+        paths = paths_of((HDROP)files.hGlobal, MOST_PATHS, &count, &len);
         ReleaseStgMedium(&files);
     }
     *effect = count ? *effect & DROPEFFECT_COPY : DROPEFFECT_NONE;
@@ -625,7 +636,7 @@ uint64_t nw_paste(int32_t kind, uint64_t most) {
     int too_much = 0;
     if (from && kind == NW_FILES) {
         uint32_t count;
-        own = paths_of((HDROP)g, &count, &len);
+        own = paths_of((HDROP)g, (size_t)most, &count, &len);
     } else if (from && kind == NW_TEXT) {
         too_much = size / 2 > most;
         if (!too_much) own = text_from((const WCHAR*)from, size / 2, &len);
