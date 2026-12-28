@@ -107,6 +107,30 @@ test "frames show files of the board's folder and nothing else" {
     }
 }
 
+test "what `<base>` says moves links, and not where the page or a frame written in it is" {
+    provide { sk.Lib, std.sys.Host } {
+        std.r#test.with_temp_dir("base", { dir: str =>
+            let root: str = paths.resolve(dir)?
+            put("$root/sub/a.css", ".a{width:44px}")?
+            let e = Engine.new()
+            let far = "<base href='file:///other/place/'><iframe id=in srcdoc='<p class=a>in'></iframe>"
+            put("$root/a.html", far)?
+            let d = ArtboardDoc.from_file(mut e, "$root/a.html", [900, 900], 1.0)?
+            let .Some(kid) = framed(d, "in") else { assert false; return }
+            assert d.net.near == "$root/a.html" && kid.net.near == "$root/a.html"
+            d.reload_html(mut e, far)
+            assert d.net.near == "$root/a.html"
+            let near = "<base href='sub/'><link rel=stylesheet href=a.css><p class=a>a"
+            for _ in 0..2 {
+                d.reload_html(mut e, near.clone())
+                assert box_of(d, "a").w == 44.0
+            }
+            d.free()
+            e.free()
+        })?
+    }
+}
+
 test "frames in frames end" {
     provide { sk.Lib, std.sys.Host } {
         std.r#test.with_temp_dir("frames-deep", { dir: str =>

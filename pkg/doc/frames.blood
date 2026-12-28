@@ -197,6 +197,7 @@ fn ArtboardDoc.open_frame(mut d: ArtboardDoc, mut e: Engine, id: u32, size: [u32
     let what = d.framed_by(id)
     let url = "about:srcdoc"
     let base = d.base.clone()
+    let near = d.net.near.clone()
     let tree = dom.Tree.new()
     let size_of_text: u64 = 0
     match what {
@@ -212,6 +213,7 @@ fn ArtboardDoc.open_frame(mut d: ArtboardDoc, mut e: Engine, id: u32, size: [u32
         .File(link) => {
             url = link.clone()
             base = if link.starts_with("file:") { link.clone() } else { "" }
+            near = path_of_url(base) ?? ""
             // One page may show itself once more, as in browsers; pages that show each other end there too.
             let same: u32 = 0
             for u in above { if without_fragment(u) == without_fragment(url) { same += 1 } }
@@ -239,7 +241,7 @@ fn ArtboardDoc.open_frame(mut d: ArtboardDoc, mut e: Engine, id: u32, size: [u32
     }
     room.frames -= 1
     let before = room.bytes
-    let page = ArtboardDoc.blank(mut e, move tree, base, size, d.scale)
+    let page = ArtboardDoc.blank(mut e, move tree, base, near, size, d.scale)
     page.target = fragment_of(url)
     page.dark = d.is_dark(id)
     page.load(mut e)

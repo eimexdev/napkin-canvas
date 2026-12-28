@@ -97,6 +97,8 @@ priv fn projects_create(ctx: Ctx, input: Input) -> str needs { OpServices } fail
 
 /// Why a project's own bookkeeping files are off limits; nothing for any other path.
 priv fn forbidden(rel: str, for_write: bool) -> Option<str> {
+    // What a link back to the project folder leads to.
+    if rel.is_empty() { return .Some("path must point to a file") }
     let parts = path_parts(if std.os.target() is .Windows { lower(rel) } else { rel.clone() })
     let internal = parts[0] == ".canvas-data"
     let is_board = parts[parts.len() - 1] == "board.json"

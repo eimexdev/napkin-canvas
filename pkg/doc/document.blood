@@ -51,6 +51,8 @@ pub struct ArtboardDoc {
     priv net: FileNet
     /// URL relative links resolve against; empty without one.
     priv base: str
+    /// The same before the page's own `<base>`.
+    priv given: str = ""
     priv sheets: Vec<css.Sheet>
     priv imports: Map<str, str>
     priv web: Vec<txt.WebFace>
@@ -125,9 +127,10 @@ needs { sk.Lib, std.sys.Fs } fails { HtmlError } {
 
 fn ArtboardDoc.build(mut e: Engine, move path: Option<str>, move html: str, move revision: str, move base: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc
 needs { sk.Lib, std.sys.Fs } {
-    let d = ArtboardDoc.blank(mut e, dom.parse(html), base, viewport, scale)
+    let d = ArtboardDoc.blank(mut e, dom.parse(html), base, path_of_url(base) ?? "", viewport, scale)
     d.folder = e.folder_for(path, base)
     d.path = path
+    d.given = base
     d.source_map = src.SourceMap.parse(html)
     d.html = html
     d.revision = revision
@@ -136,8 +139,8 @@ needs { sk.Lib, std.sys.Fs } {
     d
 }
 
-/// A document with nothing loaded yet.
-fn ArtboardDoc.blank(mut e: Engine, move tree: dom.Tree, base: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc {
+/// A document with nothing loaded yet. `near` is where it is, which `<base>` does not change.
+fn ArtboardDoc.blank(mut e: Engine, move tree: dom.Tree, base: str, near: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc {
     e.docs += 1
     vg.settle(mut tree)
     ArtboardDoc {
@@ -152,7 +155,7 @@ fn ArtboardDoc.blank(mut e: Engine, move tree: dom.Tree, base: str, viewport: [u
         styles: css.Styles { entries: [], all: [], svg: [], calcs: [], matrices: [], urls: [] },
         layout: layout.Layout { boxes: [], text: [], of_node: [], width: 0.0, height: 0.0 },
         assets: vg.Assets { base: base.clone() },
-        net: FileNet { near: path_of_url(base) ?? "" },
+        net: FileNet { near: near.clone() },
         base: base.clone(),
         sheets: [],
         imports: Map.new(),
@@ -177,7 +180,7 @@ fn ArtboardDoc.refill(mut d: ArtboardDoc, mut e: Engine) needs { sk.Lib, std.sys
     let above: Vec<str> = [d.base_of_file()]
     d.fill_frames(mut e, mut room, above)
 }
-fn ArtboardDoc.base_of_file(d: ArtboardDoc) -> str { if d.path is .Some(p) { url_of_path(p) } else { d.base.clone() } }
+fn ArtboardDoc.base_of_file(d: ArtboardDoc) -> str { if d.path is .Some(p) { url_of_path(p) } else { d.given.clone() } }
 
 /// Gives back the images it holds.
 pub fn ArtboardDoc.free(move d: ArtboardDoc) needs { sk.Lib } { d.free_all() }
@@ -191,7 +194,7 @@ priv fn free_images(a: Vec<sk.Image>) needs { sk.Lib } { for i in a { i.free() }
 /// Builds the document again from `html`, reading linked stylesheets and assets from disk.
 pub fn ArtboardDoc.reload_html(mut d: ArtboardDoc, mut e: Engine, move html: str) needs { sk.Lib, std.sys.Fs } {
     let revision = content_revision(html)
-    let fresh = ArtboardDoc.build(mut e, d.path.clone(), move html, move revision, d.base.clone(), d.viewport, d.scale)
+    let fresh = ArtboardDoc.build(mut e, d.path.clone(), move html, move revision, d.given.clone(), d.viewport, d.scale)
     d.free_all()
     d = move fresh
 }

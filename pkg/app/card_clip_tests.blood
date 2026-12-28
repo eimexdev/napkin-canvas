@@ -278,6 +278,17 @@ test "what cannot be copied is left out and said" {
     }
 }
 
+test "cards that name a folder on another machine are not pasted" {
+    if !(std.os.target() is .Windows) { return }
+    provide { std.sys.Host } {
+        let guard = watcher.SelfWriteGuard.new()
+        defer guard.release()
+        let board = model.Board { cards: [] }
+        let copied = ClipboardCards { source_folder: "//napkin.invalid/share", cards: [clip_slide("a", "a.html", 0.0)] }
+        assert clip_error(paste_clipboard_cards(mut board, "C:/deck", "", copied, .Offset(0.0, 0.0), guard)).contains("another computer")
+    }
+}
+
 test "only what was copied is read from the clipboard" {
     provide { std.sys.Host } {
         let guard = watcher.SelfWriteGuard.new()

@@ -111,6 +111,8 @@ pub fn duplicate_cards(mut board: model.Board, folder: str, home: str, selected_
 pub fn paste_clipboard_cards(mut board: model.Board, target_folder: str, home: str, payload: ClipboardCards, place: PasteAt, guard: watcher.SelfWriteGuard) -> Result<PasteOutcome, str>
     needs { std.sys.Clock, std.sys.Fs, std.sys.Random }
 {
+    // Any app can put cards on the clipboard, and looking at a folder on another machine tells that one who asks.
+    if !model.may_open(payload.source_folder, target_folder) { return .Err("the cards come from a folder on another computer") }
     let (dx, dy) = clip_shift(board, payload.cards, place)
     let (source, target) = (canonical(payload.source_folder), canonical(target_folder))
     let same = source == target

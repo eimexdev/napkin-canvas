@@ -244,3 +244,24 @@ test "the workspace is on the board, and said to be, before a taken port ends th
         assert failure == ""
     }
 }
+
+priv fn found_page(name: str) -> watcher.DiscoveredArtboard {
+    watcher.DiscoveredArtboard {
+        path: "/deck/$name", rel_path: name.clone(), title: name.clone(), viewport: [1920, 1080], revision: watcher.sha256_hex(std.bytes.of_str(name)), order: 1,
+    }
+}
+
+test "a page that was just written here is left to who wrote it, whatever else arrives with it" {
+    provide { Machine } {
+        let guard = watcher.SelfWriteGuard.new()
+        defer guard.release()
+        guard.mark_self_write("/deck/pasted.html", std.bytes.of_str("pasted.html"))
+        let left = from_others([found_page("pasted.html"), found_page("other.html")], guard)
+        assert left.len() == 1 && left[0].rel_path == "other.html"
+    }
+}
+
+test "a link that leads back to the project folder names no file" {
+    assert forbidden("", false).is_some() && forbidden("", true).is_some()
+    assert forbidden("a.html", false).is_none() && forbidden(".canvas-data/tabs", false).is_some()
+}
