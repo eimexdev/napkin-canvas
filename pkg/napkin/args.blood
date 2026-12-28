@@ -103,6 +103,8 @@ pub struct ApiArgs {
     project_given: bool = false
     /// The board, when it is not the one in front.
     board: Option<str>
+    /// Whether somebody typed it, as opposed to `NAPKIN_BOARD`.
+    board_typed: bool = false
     agent: Option<str>
     token: Option<str>
     fields: bool
@@ -244,6 +246,7 @@ fn request(name: str, m: Matches) -> Request {
             project: text(m, "project"),
             project_given: m.given("project"),
             board: m.value("board"),
+            board_typed: m.typed("board"),
             agent: m.value("agent"),
             token: m.value("token"),
             fields: m.flag("fields"),

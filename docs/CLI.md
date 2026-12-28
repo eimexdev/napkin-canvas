@@ -26,7 +26,7 @@ On a Mac [the installer](../README.md#get-it-running) links it into `~/.local/bi
 | `napkin pdf INPUTS... -o OUT` | Writes `.html` files and folders as one PDF. Folders are read in natural order (`2` before `10`), and each page has the size of its artboard. Options: `--width`, `--height`, `--compression original\|lossless\|share`, `--json`. |
 | `napkin inspect FILE` | Prints JSON for every element: tag, selector, box, computed styles, text, line and byte positions, and also `overflows` and `netFailures`. `--selector` picks elements, `--x` with `--y` asks what is at a point, `--limit` (default 100) sets how many. `--tree` prints a short outline, `--max-depth` limits it. |
 | `napkin patch FILE --selector CSS` | Changes one element in the file: `--text`, `--style K=V` (can be repeated; `K=` removes it), `--nudge DX,DY`, `--resize W,H` (`640,` or `,360` for one side), `--hide`, `--show` or `--delete`. `--dry-run` only shows the change. `--json`. |
-| `napkin api OP [JSON]` | Calls one operation of the server and prints the answer. The JSON can be written on the line, read from stdin (`-`) or from a file (`@file.json`). Names of MCP tools such as `board_get` work too. `--board` names the open board to ask by name, folder or id, the one in front if not given. `--dir DIR` works as for `napkin mcp`. With it, `--project` is the one the folder is served as, if not given. `--fields` prints what the operation takes and needs no server. |
+| `napkin api OP [JSON]` | Calls one operation of the server and prints the answer. The JSON can be written on the line, read from stdin (`-`) or from a file (`@file.json`). Names of MCP tools such as `board_get` work too. `--board` names the open board to ask by name, folder or id, the one in front if not given. `--dir DIR` works as for `napkin mcp`, names the board already and so does not go with `--board`. With it, `--project` is the one the folder is served as, if not given. `--fields` prints what the operation takes and needs no server. |
 | `napkin guide [TOPIC]` | Prints a [guide](MCP.md#guides) for agents on designing well, for example `start`, `brief` or `review`. Without a topic it lists them. It needs no server. |
 | `napkin bench` | Measures the engine: see [Benchmarks](BENCHMARKS.md). |
 | `napkin update` | Puts the newest release in the place of the installed app. `--check` only says whether there is one. See [Updating](#updating). |
@@ -152,7 +152,7 @@ An option on the command line wins over the variable.
 | `NAPKIN_URL` | `mcp`, `api` | The address of the server, `http://127.0.0.1:4318` if not set |
 | `NAPKIN_AGENT` | `mcp`, `api` | The agent's name on the board |
 | `NAPKIN_TOKEN` | `serve`, `mcp`, `api` | The token of a server that asks for one |
-| `NAPKIN_BOARD` | `api` | Same as `--board` |
+| `NAPKIN_BOARD` | `api` | Same as `--board`. Not looked at with `--dir` |
 | `NAPKIN_PROJECT` | `serve`, `mcp`, `api` | The project of the board, `default` if not set |
 | `NAPKIN_HOST`, `NAPKIN_PORT`, `NAPKIN_DATA_DIR` | `serve` | Same as `--host`, `--port`, `--data-dir` |
 | `NAPKIN_ALLOW_INSECURE_NO_AUTH`, `NAPKIN_ALLOWED_ORIGINS`, `NAPKIN_PUBLIC_URL` | `serve` | For servers on a network: see [deploy/README.md](../deploy/README.md) |

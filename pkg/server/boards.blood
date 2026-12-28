@@ -324,6 +324,7 @@ priv fn described(state: AppState, front: str) -> Obj needs { std.sys.Clock } {
     o.text("id", state.id)
     o.text("name", state.name())
     o.text("folder", state.workspace ?? state.config.data_dir)
+    o.flag("watched", state.workspace.is_some())
     o.text("project", state.config.default_project)
     o.flag("inFront", state.id == front)
     let hub = state.hub(state.config.default_project)

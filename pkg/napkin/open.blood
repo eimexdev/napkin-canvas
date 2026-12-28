@@ -62,7 +62,7 @@ fn show(what: Opening) needs { app.AppHost, Sys } fails { Failure } {
     let log = Log.open()
     let notes = servers_dir() ?? ""
     let pid = std.sys.Process.pid().to_u64()
-    defer std.sys.Fs.remove(window_file(notes, pid)) ?? ()
+    defer if !notes.is_empty() { std.sys.Fs.remove(window_file(notes, pid)) ?? () }
     try {
         match what.board {
             .Some(board) => app.run_app(app.AppConfig {

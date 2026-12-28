@@ -31,6 +31,7 @@ struct Entry {
     id: str
     /// Typed or from the environment, as opposed to a default.
     given: bool
+    from_env: bool = false
     values: Vec<str> = []
 }
 
@@ -49,6 +50,11 @@ fn Matches.at(m: Matches, id: str) -> Option<u64> {
 /// Whether `id` was typed or came from the environment.
 pub fn Matches.given(m: Matches, id: str) -> bool {
     if m.at(id) is .Some(i) { m.entries[i].given } else { false }
+}
+
+/// Whether `id` was typed.
+pub fn Matches.typed(m: Matches, id: str) -> bool {
+    if m.at(id) is .Some(i) { m.entries[i].given && !m.entries[i].from_env } else { false }
 }
 
 pub fn Matches.value(m: Matches, id: str) -> Option<str> {
@@ -496,6 +502,7 @@ fn Parser.fill_from_environment(mut p: Parser, c: Command) needs { std.sys.Env }
         if env_text(a.env) is .Some(value) {
             if std.sys.Env.var(a.env) is .None { p.broken.push(value.clone()) }
             p.store(c, a, [value], true)?
+            if p.matches.at(a.id) is .Some(i) { p.matches.entries[i].from_env = true }
         }
     }
 }

@@ -239,6 +239,8 @@ fn open_board(url: str, folder: str) -> Option<Place> needs { std.sys.Net, std.s
     let .Some(boards) = said.get_view("boards") else { return .None }
     for i in 0..boards.len() {
         if boards.at_view(i) is .Some(b) && text_of(b, "folder") == .Some(folder.clone()) {
+            // A server that only keeps its data there does not have the pages on its board.
+            if (try b.get("watched")).ok() == .Some(.Bool(false)) { continue }
             let id = text_of(b, "id") ?? return .None
             return .Some(Place { url: "$url?board=$id", project: text_of(b, "project") ?? "default" })
         }

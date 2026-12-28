@@ -127,5 +127,14 @@ test "a folder that is served as another project than `default` is asked for und
         }
         let .Some(tab) = open else { fail failure("no board") }
         assert tab.url == "$url?board=b1" && tab.project == "slides"
+
+        // One that keeps only its data there has none of the pages.
+        let other = scope {
+            let app = fork { answer_once(listener, "200 OK", "{\"boards\":[{\"id\":\"b1\",\"folder\":\"/work/deck\",\"watched\":false,\"project\":\"slides\"}]}") }
+            let open = open_board(url, "/work/deck")
+            let _ = std.tasks.Task.join_ok(move app)
+            open
+        }
+        assert other is .None
     }
 }
