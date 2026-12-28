@@ -1,5 +1,6 @@
 /// A local socket for testing the window without a mouse, opened only when `NAPKIN_QA_SOCK` names
-/// where. Each connection takes one JSON command and answers with the state of the window after the
+/// where. On Windows, which has no such sockets here, that file says `PORT KEY` for `127.0.0.1`, and the
+/// key goes on a line of its own before the command. Each connection takes one JSON command and answers with the state of the window after the
 /// frame that shows it; `"screen"` is `"board"`, `"picker"` or `"home"`.
 ///
 /// Positions count from the top left of what is under the row of tabs, so the row is above 0.
@@ -75,17 +76,24 @@ pub fn Qa.release(move q: Qa) {
 }
 
 /// Ends `listen`.
-pub fn Qa.close(q: Qa) needs { std.sys.Net, std.sys.Unix } {
+pub fn Qa.close(q: Qa) needs { std.sys.Fs, std.sys.Net, std.sys.Unix } {
     if q.path.is_empty() { return }
     q.asked.close()
     q.answers.close()
     // The listener waits for a connection: this is the last one.
+    if std.os.target() is .Windows {
+        let said = std.sys.Fs.read_text(q.path) catch { _ => return }
+        let port = std.text.split(said, " ")[0].parse_u64() catch { _ => return }
+        if (try std.sys.Net.connect(std.sys.SocketAddr.localhost(port.to_u16()), .None)) is .Ok(last) { std.sys.Net.close(move last) ?? () }
+        return
+    }
     if (try std.sys.Unix.connect(q.path)) is .Ok(last) { std.sys.Net.close(move last) ?? () }
 }
 
 /// Listens until `close`. Nothing to do without a path.
-pub fn Qa.listen(q: Qa) needs { mac.Waker, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } {
+pub fn Qa.listen(q: Qa) needs { mac.Waker, std.sys.Fs, std.sys.Net, std.sys.Random, std.sys.Stdio, std.sys.Unix } {
     if q.path.is_empty() { return }
+    if std.os.target() is .Windows { return q.listen_on_port() }
     std.sys.Fs.remove(q.path) ?? ()
     let listener = std.sys.Unix.listen(q.path, 8) catch { why => return warn("NAPKIN_QA_SOCK: ${io_text(why)}") }
     let me = own_uid()
@@ -93,7 +101,27 @@ pub fn Qa.listen(q: Qa) needs { mac.Waker, std.sys.Fs, std.sys.Net, std.sys.Stdi
         match move (try std.sys.Unix.accept(listener)) {
             .Ok(peer) => {
                 // Whoever can reach the socket's file can connect; only this user is answered.
-                if me.is_some() && uid_behind(peer) == me { q.serve(peer) }
+                if me.is_some() && uid_behind(peer) == me { q.serve(peer, "") }
+                std.sys.Net.close(move peer) ?? ()
+            }
+            .Err(_) => break
+        }
+    }
+    std.sys.Net.close(move listener) ?? ()
+    std.sys.Fs.remove(q.path) ?? ()
+}
+
+/// Any program of any user can connect to a port. The file with the key is only this user's to read.
+priv fn Qa.listen_on_port(q: Qa) needs { mac.Waker, std.sys.Fs, std.sys.Net, std.sys.Random, std.sys.Stdio } {
+    let id = std.Uuid.v4() catch { _ => return warn("NAPKIN_QA_SOCK: there is no key") }
+    let key = "$id"
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {}) catch { why => return warn("NAPKIN_QA_SOCK: ${io_text(why)}") }
+    let port = std.sys.Net.local_port(listener) ?? 0
+    std.sys.Fs.write_atomic(q.path, std.bytes.of_str("$port $key")) catch { why => warn("NAPKIN_QA_SOCK: ${io_text(why)}") }
+    while !q.asked.is_closed() {
+        match move (try std.sys.Net.accept(listener)) {
+            .Ok(peer) => {
+                q.serve(peer, key)
                 std.sys.Net.close(move peer) ?? ()
             }
             .Err(_) => break
@@ -118,11 +146,18 @@ priv fn own_uid() -> Option<u32> needs { std.sys.Net, std.sys.Unix } {
     uid
 }
 
-priv fn Qa.serve(q: Qa, peer: std.os.Fd) needs { mac.Waker, std.sys.Net } {
+priv fn Qa.serve(q: Qa, peer: std.os.Fd, key: str) needs { mac.Waker, std.sys.Net } {
     let line = std.bytes.Bytes.with_capacity(256)
-    while line.is_empty() || line.byte(line.len() - 1) != '\n' {
+    let wanted: u64 = if key.is_empty() { 1 } else { 2 }
+    while ends_in(line) < wanted || line.byte(line.len() - 1) != '\n' {
         let got = std.sys.Net.recv_upto(peer, mut line, 65536) catch { _ => return }
         if got == 0 { break }
+    }
+    if !key.is_empty() {
+        let said = std.text.from_utf8_lossy(line.view_of())
+        if !std.text.starts_with(said, "$key\n") { return }
+        line = std.bytes.Bytes.with_capacity(256)
+        for b in std.bytes.of_str(said[key.len() + 1..]) { line.push_byte(b) }
     }
     if line.is_empty() { return }
     let answer = ""
@@ -133,6 +168,12 @@ priv fn Qa.serve(q: Qa, peer: std.os.Fd) needs { mac.Waker, std.sys.Net } {
     } catch { why => answer = refusal("bad json: $why") }
     answer.push("\n")
     std.sys.Net.send(peer, std.bytes.of_str(answer)) ?? ()
+}
+
+priv fn ends_in(text: std.bytes.Bytes) -> u64 {
+    let n: u64 = 0
+    for i in 0..text.len() { if text.byte(i) == '\n' { n += 1 } }
+    n
 }
 
 @derive(std.Json)

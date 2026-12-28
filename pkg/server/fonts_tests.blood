@@ -50,7 +50,7 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError }
 test "installed fonts are listed and broken manifests passed over" {
     provide { std.sys.Host } {
         std.r#test.with_temp_dir("fonts-list", { dir_given: str =>
-        let root = std.sys.Fs.resolve(dir_given)?
+        let root = paths.resolve(dir_given)?
         let data = join_path(root, ".canvas-data")
         let dir = fonts_dir(data)
         std.sys.Fs.make_dir_all(dir)?
@@ -75,7 +75,7 @@ test "installed fonts are listed and broken manifests passed over" {
 test "an installed font is not fetched again" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         std.r#test.with_temp_dir("fonts-cache-hit", { dir_given: str =>
-        let root = std.sys.Fs.resolve(dir_given)?
+        let root = paths.resolve(dir_given)?
         let data = join_path(root, ".canvas-data")
         let dir = fonts_dir(data)
         std.sys.Fs.make_dir_all(dir)?

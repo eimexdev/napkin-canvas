@@ -234,7 +234,7 @@ priv fn board_in(t: BoardTable, asked: str) -> Option<AppState> {
 priv fn place_of(t: BoardTable, asked: str) -> Option<u64> {
     if asked == "" { return position(t, t.front) }
     if position(t, asked) is .Some(at) { return .Some(at) }
-    let folder = asked.clone()
+    let folder = model.slashed(asked)
     while folder.len() > 1 && folder.ends_with("/") { folder = folder[..folder.len() - 1].clone() }
     let named: Vec<u64> = []
     for i in 0..t.open.len() {

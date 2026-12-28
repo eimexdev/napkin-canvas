@@ -480,15 +480,18 @@ test "write atomic follows a symlink, keeps permissions and reports a missing fo
         let dir = std.r#test.TempDir.with_prefix("blood-src-link")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let real: str = dir.join("real.html")?
-        let link: str = dir.join("link.html")?
+        let links = !(std.os.target() is .Windows)
+        let link: str = dir.join(if links { "link.html" } else { "real.html" })?
         std.sys.write_text(real, "old")?
         set_mode(real, 0x1A0)?
-        std.sys.Fs.symlink(real, link)?
+        if links { std.sys.Fs.symlink(real, link)? }
         let _ = write_atomic(link, "new")?
         assert std.sys.Fs.read_text(real)? == "new"
-        assert std.sys.Fs.read_link(link)? == real
-        assert std.sys.Fs.stat(real)?.mode.to_u32() & 0x1FF == 0x1A0
-        assert std.sys.Fs.list(dir.path())?.len() == 2
+        if links {
+            assert std.sys.Fs.read_link(link)? == real
+            assert std.sys.Fs.stat(real)?.mode.to_u32() & 0x1FF == 0x1A0
+        }
+        assert std.sys.Fs.list(dir.path())?.len() == (if links { 2 } else { 1 })
 
         let lost = try write_atomic(dir.join("no/such.html")?, "x")
         assert lost is .Err(.Io(_))

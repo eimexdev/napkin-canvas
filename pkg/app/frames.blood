@@ -37,6 +37,8 @@ pub struct Frame {
 
 pub fn Frames.new() -> Frames needs { Drawing, std.sys.Env } fails { AppError } {
     let way = std.sys.Env.var("NAPKIN_GPU") ?? ""
+    // `gpu` has no program for its graphics cards yet.
+    if std.os.target() is .Windows { return Frames {} }
     if mac.metal_device() == 0 || mac.metal_queue() == 0 { fail AppError.Metal("no graphics device") }
     Frames.on(mac.metal_device(), mac.metal_queue(), way)
 }
@@ -109,6 +111,13 @@ pub fn Frames.begin(mut f: Frames) -> Option<Frame> needs { Drawing } {
 pub fn Frames.finish(mut f: Frames, move frame: Frame, ui: render.Ui) needs { Drawing } {
     let Frame { drawable, canvas } = move frame
     let p = canvas.finish()
+    if std.os.target() is .Windows {
+        let px = shot.window_pixels(p, ui.images, drawable.width.to_i32(), drawable.height.to_i32())
+        f.drew_ns = mac.now_ns() - f.began_ns
+        if px.is_empty() { return }
+        f.shown += 1
+        return mac.present_pixels(px, drawable.width, drawable.height)
+    }
     let drawn = f.paint(mac.metal_device(), mac.metal_queue(), drawable.texture, drawable.width.to_i32(), drawable.height.to_i32(), p, ui.images)
     f.drew_ns = mac.now_ns() - f.began_ns
     if drawn {

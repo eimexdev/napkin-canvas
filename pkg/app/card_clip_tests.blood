@@ -250,7 +250,7 @@ test "what cannot be copied is left out and said" {
         let (from, to) = ("$root/from", "$root/to")
         for folder in ["$from/folder.html", to.clone()] { std.sys.Fs.make_dir_all(folder)? }
         std.sys.write_text("$root/secret.txt", "secret")?
-        std.sys.Fs.symlink("$root/secret.txt", "$from/link.html")?
+        if !(std.os.target() is .Windows) { std.sys.Fs.symlink("$root/secret.txt", "$from/link.html")? }
         let photo = clip_card("p", .Image, 0.0)
         photo.image = .Some("$root/secret.txt")
         let bad: Vec<model.Card> = [

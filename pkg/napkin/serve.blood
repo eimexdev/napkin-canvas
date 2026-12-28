@@ -6,7 +6,7 @@ fn server_config(args: ServeArgs) -> server.ServerConfig needs { std.sys.Fs, Sys
     if args.dir is .Some(dir) { workspace = .Some(existing_dir(dir)?) }
     let data_dir = ".canvas-data"
     if workspace is .Some(folder) { data_dir = std.path.join(folder, ".canvas-data") }
-    if args.data_dir is .Some(asked) { data_dir = asked.clone() }
+    if args.data_dir is .Some(asked) { data_dir = model.slashed(asked) }
     let origins: Vec<str> = []
     for origin in args.allowed_origins {
         let clean = trimmed(origin)
@@ -101,6 +101,10 @@ fn run_serve(args: ServeArgs)
     let boards = model.BoardList.for_user()
     let notes = servers_dir()
     let pid = std.sys.Process.pid().to_u64()
+    if std.os.target() is .Windows && notes is .Some(dir) {
+        config.end_file = end_file(dir, pid)
+        std.sys.Fs.remove(config.end_file) ?? ()
+    }
     try {
         server.start_server(
             config,

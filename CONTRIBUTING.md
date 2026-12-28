@@ -7,16 +7,29 @@ Thanks for looking. Bug reports, rendering mismatches and pull requests are all 
 You need [Blood](https://blood-lang.org), in the version `workspace.blood` names, and a C compiler
 (the Xcode command line tools, or `clang` on Linux). The
 window builds on macOS (Apple Silicon), and on Linux where the [headers of X](README.md#on-linux) are; without them everything else does.
+On Windows the compiler is LLVM (`clang`, `lld-link`) with the C++ tools and the SDK of Visual Studio; the installer of Blood says
+which of them it finds.
 
 ```bash
 curl -fsSL -o blood-install.sh https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-sh blood-install.sh --version 0.0.19
+sh blood-install.sh --version 0.0.22
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood pkg fetch                 # the packages of the standard distribution
 blood check && scripts/test.sh
 scripts/build.sh                # target/release/napkin
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+Invoke-WebRequest https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.ps1 -OutFile blood-install.ps1
+pwsh -File blood-install.ps1 -Version 0.0.22
+blood pkg fetch
+blood build --release pkg/napkin -o target/release/napkin.exe
+```
+
+The tests run there in Git's bash, with `scripts/test.sh`.
 
 Smoke-test the headless path before opening a pull request:
 

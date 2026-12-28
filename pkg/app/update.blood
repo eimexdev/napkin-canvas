@@ -141,7 +141,7 @@ priv fn release_in(sums: str) -> Option<ReleaseInfo> {
 priv fn file_url(path: str) -> str {
     let hex = "0123456789ABCDEF"
     let out: std.bytes.Bytes = std.bytes.Bytes.new()
-    out.push_str("file://")
+    out.push_str(if path.starts_with("/") { "file://" } else { "file:///" })
     for i in 0..path.len() {
         let b = path.byte(i)
         if std.text.is_ascii_alnum(b) || b == '/' || b == '-' || b == '_' || b == '.' || b == '~' {
@@ -160,7 +160,7 @@ priv fn file_url(path: str) -> str {
 priv fn release_place() -> str needs { std.sys.Env } {
     let place = std.sys.Env.var("NAPKIN_DOWNLOAD") ?? ""
     if place.is_empty() { return RELEASES.clone() }
-    if place.starts_with("/") { file_url(place) } else { place }
+    if model.is_absolute(model.slashed(place)) { file_url(model.slashed(place)) } else { place }
 }
 
 /// The newest release when it is newer than this program. Gives up when it is no longer `wanted`.
@@ -276,7 +276,7 @@ priv fn places_for(running: Option<str>) -> Vec<str> needs { std.sys.Env, std.sy
 priv fn make_room(places: Vec<str>, tag: str) -> (str, str) needs { std.sys.Fs } fails { UpdateError } {
     let why = ""
     for app in places {
-        let dir = std.path.parent(app) ?? "/"
+        let dir = model.folder_of(app) ?? "/"
         let work = "$dir/.napkin-canvas.$tag"
         let made: Result<(), std.sys.IoError> = try {
             std.sys.Fs.make_dir_all(dir)?

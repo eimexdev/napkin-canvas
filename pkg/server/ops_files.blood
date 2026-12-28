@@ -97,7 +97,7 @@ priv fn projects_create(ctx: Ctx, input: Input) -> str needs { OpServices } fail
 
 /// Why a project's own bookkeeping files are off limits; nothing for any other path.
 priv fn forbidden(rel: str, for_write: bool) -> Option<str> {
-    let parts = path_parts(rel)
+    let parts = path_parts(if std.os.target() is .Windows { lower(rel) } else { rel.clone() })
     let internal = parts[0] == ".canvas-data"
     let is_board = parts[parts.len() - 1] == "board.json"
     if for_write {
@@ -114,24 +114,27 @@ priv fn forbidden(rel: str, for_write: bool) -> Option<str> {
 priv struct ProjectFile { path: str, rel: str }
 
 priv fn project_file(root: Root, raw: str, for_write: bool) -> ProjectFile needs { std.sys.Fs } fails { ServerError } {
-    let said: str = raw.trim().clone()
+    let said: str = model.slashed(raw.trim())
     let shown = debug_str(said)
     if said.is_empty() { fail ServerError.bad_request("path must not be empty") }
-    if said.contains("\u{0}") || said.contains("\\") { fail ServerError.bad_request("Invalid path $shown") }
+    if said.contains("\u{0}") || said.contains("\\") || !model.has_plain_names(said) { fail ServerError.bad_request("Invalid path $shown") }
     if has_parent_step(said) { fail ServerError.bad_request("Path $shown must not contain `..`") }
     let below: str = said.clone()
-    if said.starts_with("/") {
-        let inside = strip_base(said, root.real)
-        if inside.is_none() { inside = strip_base(said, root.path) }
-        let .Some(part) = inside else { fail ServerError.bad_request("Path $shown must be inside the project folder ${root.real}") }
+    if model.is_absolute(said) {
+        let .Some(part) = said_inside(said, root) else { fail ServerError.bad_request("Path $shown must be inside the project folder ${root.real}") }
         below = part
     }
     let parts: Vec<str> = []
     for part in path_parts(below) { if part != "." { parts.push(part.clone()) } }
     if parts.is_empty() { fail ServerError.bad_request("path must point to a file") }
     let rel = std.text.join(parts, "/")
-    if forbidden(rel, for_write) is .Some(why) { fail ServerError.bad_request("$why: $shown") }
     let path = join_path(root.real, rel)
+    if std.os.target() is .Windows {
+        // `CANVAS~1` is `.canvas-data` as well.
+        path = true_path(path)
+        rel = strip_base(path, root.real) ?? fail ServerError.bad_request("Path $shown escapes the project folder")
+    }
+    if forbidden(rel, for_write) is .Some(why) { fail ServerError.bad_request("$why: $shown") }
     check_inside(path, root, "Path $shown escapes the project folder")?
     if is_folder(path) { fail ServerError.bad_request("$path is a directory") }
     ProjectFile { path, rel }

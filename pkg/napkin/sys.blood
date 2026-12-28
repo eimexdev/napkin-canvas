@@ -9,8 +9,16 @@ extern service Sys {
 /// `PATH_MAX` of Linux, the larger one.
 const PATH_BYTES: u64 = 4096
 
+priv fn on_disk(path: str) -> Option<str> needs { std.sys.Fs } {
+    if path.is_empty() { return .None }
+    let found = paths.resolve(path) catch { _ => return .None }
+    let _ = std.sys.Fs.stat(found) catch { _ => return .None }
+    .Some(found)
+}
+
 /// `path` as the system names it, which on a Mac includes the letter case on disk.
-fn real_path(path: str) -> Option<str> needs { Sys } {
+fn real_path(path: str) -> Option<str> needs { std.sys.Fs, Sys } {
+    if std.os.target() is .Windows { return on_disk(path) }
     let out: Vec<u8> = []
     for _ in 0..PATH_BYTES { out.push(0) }
     provide { std.mem.Arena } {

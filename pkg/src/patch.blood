@@ -1275,7 +1275,7 @@ priv fn names_a_file(path: str) -> bool {
 }
 
 priv fn replace_file(path: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError, PatchError } {
-    let target: str = try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() }
+    let target: str = try { paths.resolve(path)? } catch { std.sys.IoError { .. } => model.slashed(path) }
     if !names_a_file(target) {
         fail PatchError.InvalidPatch("not a file path: $path")
     }

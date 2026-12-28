@@ -244,7 +244,7 @@ fn read_deck(place: str) -> (str, Vec<SourceSlide>) needs { std.sys.Fs, std.sys.
     for board in found {
         slides.push(SourceSlide {
             rel_path: board.rel_path.clone(),
-            dir: (try std.path.parent(board.path)).ok() ?? deck.clone(),
+            dir: model.folder_of(board.path) ?? deck.clone(),
             html: read_text(board.path)?,
             viewport: board.viewport,
         })

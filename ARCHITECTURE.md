@@ -1,6 +1,6 @@
 # Napkin Canvas Architecture
 
-A native canvas for HTML artboards, written in [Blood](https://blood-lang.org). One program holds the app for macOS and Linux, a headless server, an MCP bridge and the file commands. It has its own HTML and CSS engine; there is no browser and no JavaScript runtime in it.
+A native canvas for HTML artboards, written in [Blood](https://blood-lang.org). One program holds the app for macOS, Linux and Windows, a headless server, an MCP bridge and the file commands. It has its own HTML and CSS engine; there is no browser and no JavaScript runtime in it.
 
 ## Core design principles
 
@@ -29,6 +29,7 @@ From the bottom up. A package may use only those above it in this table.
 | Package | What it owns |
 |---|---|
 | `model` | The board as data: cards, edges, areas, element pins, presence, claims, mentions, card codes (`1A`, `1B`), placement, camera and wire geometry, undo, the atomic `board.json` store and the list of boards in `~/.napkin`. No drawing and no foreign code |
+| `paths` | Where a path leads: `Fs.resolve`, and on Windows the names as they are on the disk, whatever letters or short names were asked for |
 | `src` | One HTML file as bytes: the map from every element, text run and `style` attribute to its byte span and line, the patches (text, style, nudge, resize, hide, delete) and the inline text editor |
 | `dom` | HTML5 tokenizer and tree builder, and the node arena |
 | `css` | Style sheets, selectors, the cascade, custom properties, `calc()`, colours, counters, media and container queries; computes one `Styles` per element |
@@ -40,7 +41,7 @@ From the bottom up. A package may use only those above it in this table.
 | `fontfiles` | Where the system keeps its font files |
 | `ras` | Turns `gfx` drawings into pixels on the CPU: screenshots, previews, the pictures in PDFs, and what `gpu` cannot draw |
 | `sk` | What the system is asked for, as above, and images that threads share and count |
-| `mac` | AppKit and Metal, or X11 and Vulkan, as above, and `ImageIo`, which reads the files of image cards, HEIC, AVIF and TIFF among them. On Linux it reads nothing, and `pix` does |
+| `mac` | AppKit and Metal, or X11 and Vulkan, as above, and `ImageIo`, which reads the files of image cards, HEIC, AVIF and TIFF among them. On Linux it reads nothing, and `pix` does. On Windows the window is Win32's, in C behind a small interface (`native/window.h`): `ras` draws a frame, GDI shows the pixels, and the system reads the pictures |
 | `txt` | Lines of text: fonts and fallback, bidirectional text, line breaking, inline boxes and decorations |
 | `shot` | Pictures as pixels: which photos, fonts and glyphs `ras` needs for one, and what it keeps for the next |
 | `layout` | Boxes: block, float, inline, flex, grid, table, columns, positioned, formulas, and scroll areas |

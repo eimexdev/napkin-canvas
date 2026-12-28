@@ -1,14 +1,14 @@
 /// Paths the commands are given.
 namespace napkin
 
-fn file_name(path: str) -> str { (try std.path.file_name(path)).ok() ?? path.clone() }
+fn file_name(path: str) -> str { (try std.path.file_name(model.slashed(path))).ok() ?? path.clone() }
 
 /// `path` from the root with links followed. It must exist.
 fn canonical(path: str) -> str needs { std.sys.Fs, Sys } fails { std.sys.IoError } {
     if real_path(path) is .Some(found) { return found }
     // Asked again for the reason.
     if path.is_empty() { fail std.sys.IoError { kind: .NotFound, path: "" } }
-    let found = std.sys.Fs.resolve(path)?
+    let found = paths.resolve(path)?
     let _ = std.sys.Fs.stat(found)?
     fail std.sys.IoError { kind: .NotDir, path: path.clone() }
 }
@@ -36,11 +36,12 @@ fn is_a(path: str, kind: std.sys.FileKind) -> bool needs { std.sys.Fs, Sys } {
 /// `path` from the root, with `.` and doubled slashes taken out and `..` left alone.
 fn absolute(path: str) -> str needs { std.sys.FsSys } {
     if path.is_empty() { return path.clone() }
-    let whole = path.clone()
-    if !path.starts_with("/") {
+    let whole = model.slashed(path)
+    if model.root_len(whole) < (if std.os.target() is .Windows { 2 } else { 1 }) {
         let here = (try std.sys.cwd()).ok() ?? return path.clone()
-        whole = "$here/$path"
+        whole = model.path_from(model.slashed(here), whole)
     }
+    if std.os.target() is .Windows { return model.normalized(whole) }
     let kept: Vec<str> = []
     for part in whole.split("/") {
         if !part.is_empty() && part != "." { kept.push(part.clone()) }

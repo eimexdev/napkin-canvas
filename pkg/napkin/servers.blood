@@ -34,6 +34,13 @@ fn note_serving(dir: str, s: Serving) needs { std.sys.Fs } {
 
 fn forget_serving(dir: str, pid: u64) needs { std.sys.Fs } { std.sys.Fs.remove(std.path.join(dir, "$pid.json")) ?? () }
 
+fn end_file(dir: str, pid: u64) -> str { std.path.join(dir, "$pid.end") }
+
+/// Asks a server to end in order. Windows can only stop another program at once, with what it was writing half done.
+fn ask_to_end(dir: str, pid: u64) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.os.Errno } {
+    if std.os.target() is .Windows { std.sys.Fs.write(end_file(dir, pid), [])? } else { std.sys.Process.kill(pid, 15)? }
+}
+
 /// What `/health` answers at `url`.
 fn health_of(url: str) -> Option<std.json.Value> needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } {
     let .Ok(at) = read_url("$url/health") else { return .None }
@@ -153,7 +160,8 @@ fn run_status(args: StatusArgs)
 fn run_stop(args: StopArgs)
     needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process, std.sys.Stdio, Sys } fails { Failure }
 {
-    let list = if servers_dir() is .Some(dir) { running_servers(dir) } else { [] }
+    let notes = servers_dir() ?? ""
+    let list = if notes.is_empty() { [] } else { running_servers(notes) }
     let chosen: Vec<Serving> = []
     if args.dir is .Some(dir) {
         let folder = existing_dir(dir)?
@@ -165,7 +173,8 @@ fn run_stop(args: StopArgs)
         chosen = list.clone()
     }
     for s in chosen {
-        std.sys.Process.kill(s.pid, 15) catch { _ => fail failure("cannot end the server at ${s.url} (pid ${s.pid})") }
+        defer std.sys.Fs.remove(end_file(notes, s.pid)) ?? ()
+        ask_to_end(notes, s.pid) catch { _ => fail failure("cannot end the server at ${s.url} (pid ${s.pid})") }
         let deadline = std.sys.Clock.now() + SERVER_WAIT_NS
         while is_alive(s) {
             if std.sys.Clock.now() >= deadline { fail failure("the server at ${s.url} (pid ${s.pid}) was told to end and still answers") }

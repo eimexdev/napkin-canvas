@@ -1,6 +1,6 @@
 ---
 name: napkin-canvas
-description: Optional native macOS infinite HTML/CSS/SVG canvas with fast screenshots, layout diagnostics, local Google Fonts caching, PDF export, and real-time multi-agent collaboration. Use alongside your own tools when creating or inspecting visual artifacts of any kind (UI screens, slides, landing pages, posters, diagrams, brand boards, print/PDFs).
+description: Optional native infinite HTML/CSS/SVG canvas (with or without a window) with fast screenshots, layout diagnostics, local Google Fonts caching, PDF export, and real-time multi-agent collaboration. Use alongside your own tools when creating or inspecting visual artifacts of any kind (UI screens, slides, landing pages, posters, diagrams, brand boards, print/PDFs).
 ---
 
 # Napkin Canvas
@@ -136,18 +136,21 @@ When working on a shared board with a person or other agents:
 
 ## CLI Fallback (No MCP Required)
 
-Every core operation works directly from the shell via the `napkin` binary. If the shell does not find it, it is inside the Mac app: `"/Applications/Napkin Canvas.app/Contents/MacOS/napkin"`.
+Every core operation works directly from the shell via the `napkin` binary. None but `napkin open` needs a screen. If the shell does not find it on a Mac, it is inside the app: `"/Applications/Napkin Canvas.app/Contents/MacOS/napkin"`.
 
 ```bash
 napkin open DIR                                          # Native app + embedded HTTP/SSE server (no DIR: home screen)
-napkin serve [DIR]                                       # Headless server for scripts/MCP
+napkin serve [DIR] [--background]                        # Headless server; --background gives the shell back once it answers
+napkin status [--json]                                   # Servers without a window on this machine: folder, address, pid
+napkin stop [DIR|--all]                                  # Ends them. Stop what you started
 napkin boards [--json] [--scan [DIR]]                    # Boards opened on this machine and their folders
 napkin shot FILE [-o out.png] [--selector CSS] [--scale 2]
 napkin pdf INPUTS... -o out.pdf [--compression original|lossless|share]
 napkin inspect FILE [--selector CSS] [--x N --y N]       # Layout, spans, overflows, netFailures
 napkin patch FILE --selector CSS --text "…" [--dry-run]  # Surgical 1-line edit
-napkin mcp [--url http://127.0.0.1:4318] [--agent Name]  # Stdio MCP bridge
+napkin mcp [--dir DIR] [--agent Name]                    # Stdio MCP bridge. --dir: no app needed, a server for DIR starts by itself
 napkin api OP [JSON] [--agent Name] [--board NAME]       # Call any board/artboard op over HTTP (no --board: the tab in front)
+napkin api OP [JSON] --dir DIR                           # The same on the server of DIR, started if none runs
 napkin api OP --fields                                   # What OP's JSON body takes (no server needed)
 napkin guide [TOPIC]                                     # Guides on designing well (no server needed)
 ```

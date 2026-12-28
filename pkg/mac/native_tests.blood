@@ -1,0 +1,24 @@
+namespace mac
+
+test "keys go by their Linux numbers, and type what the layout makes of them" {
+    let a = native_key(30, "a", true, false)
+    assert a.physical_key == .Code(.KeyA) && a.logical_key == .Character("a") && a.text == .Some("a") && a.state == .Pressed
+    // Q of a French keyboard is where A is.
+    assert native_key(30, "q", true, false).logical_key == .Character("q")
+    assert native_key(30, "a", false, false).text.is_none()
+    // A letter that no key of this keyboard has: a program typed it.
+    let e = native_key(0, "é", true, false)
+    assert e.physical_key == .Unidentified(0) && e.logical_key == .Character("é") && e.text == .Some("é")
+    let space = native_key(57, " ", true, true)
+    assert space.physical_key == .Code(.Space) && space.logical_key == .Character(" ") && space.repeat
+    let named: [(u32, NamedKey)] = [(1, .Escape), (14, .Backspace), (15, .Tab), (28, .Enter), (59, .F1), (68, .F10), (87, .F11), (88, .F12), (96, .Enter), (103, .ArrowUp), (105, .ArrowLeft), (106, .ArrowRight), (108, .ArrowDown), (111, .Delete)]
+    for (code, name) in named {
+        assert native_key(code, "", true, false).logical_key == .Named(name)
+    }
+    let keys: [(u32, KeyCode)] = [(2, .Digit1), (11, .Digit0), (26, .BracketLeft), (44, .KeyZ), (53, .Slash), (82, .Numpad0), (86, .IntlBackslash), (89, .IntlRo), (125, .MetaLeft), (194, .F24)]
+    for (code, key) in keys {
+        assert linux_key(code) == .Some(key)
+    }
+    let none: [u32] = [0, 70, 84, 85, 240, 70_000]
+    for code in none { assert linux_key(code).is_none() }
+}

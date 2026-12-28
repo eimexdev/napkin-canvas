@@ -11,11 +11,12 @@ Package {
         Dep { name: "image", source: .Blood }
         Dep { name: "layout", allow_ffi: true }
         Dep { name: "model" }
+        Dep { name: "paths", caps: [.Fs] }
         Dep { name: "pix" }
         Dep { name: "paint", allow_ffi: true }
         Dep { name: "sk", allow_ffi: true }
         Dep { name: "shot", allow_ffi: true }
-        Dep { name: "src" }
+        Dep { name: "src", caps: [.Fs] }
         Dep { name: "fontfiles", caps: [.Env, .Fs] }
         Dep { name: "fonts" }
         Dep { name: "txt", allow_ffi: true }

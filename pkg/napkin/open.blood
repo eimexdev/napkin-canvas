@@ -1,7 +1,7 @@
 /// `napkin open`: the native app, on a board or on the home screen.
 namespace napkin
 
-const HEADLESS: str = "On a VM/headless host, run `napkin serve --host 0.0.0.0 --token <TOKEN>` and open it in any browser."
+const HEADLESS: str = "`napkin serve DIR --background` works without one, and shows the board in any browser."
 
 /// What the window shows.
 @derive(Eq, Show)
