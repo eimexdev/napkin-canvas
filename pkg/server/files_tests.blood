@@ -75,6 +75,18 @@ fn play_files(h: Harness) needs { PlayServices } fails { Trouble } {
     h.ok("file.write", "Fable", "{'path':'styles/extra.css','content':'p {}'}")?
     assert mode_of("${h.workspace}/styles/extra.css")? == 0o644
 
+    // A page that is new gets a card, also when another file arrives right after it. One with a card keeps that one.
+    let page = quoted(page_html("Written", "Written", "By an agent"))
+    h.ok("file.write", "Fable", "{'path':'08-written.html','content':$page}")?
+    write_file("${h.workspace}/09-saved.html", page_html("Saved", "Saved", "By an editor"))?
+    assert eventually(6000, { => try { h.shows("Written")? && h.shows("Saved")? } })?
+    let cards = h.board()?.count("cards")
+    let again = page_html("Written", "Written again", "By an agent")
+    h.ok("file.write", "Fable", "{'path':'08-written.html','content':${quoted(again)}}")?
+    let shown = h.board()?
+    assert shown.count("cards") == cards
+    assert shown.at("cards.${shown.find("cards", "title", "Written") ?? 99}.revision") == doc.content_revision(again)
+
     // Bytes, in base64.
     let png = h.ok("file.write", "Fable", "{'path':'assets/pixel.png','content':'$PIXEL_PNG','encoding':'base64'}")?
     assert png.at("bytes") == "${(std.sys.Fs.read("${h.workspace}/assets/pixel.png") ?? []).len()}"

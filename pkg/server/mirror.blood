@@ -118,6 +118,15 @@ needs { std.sys.Fs, std.sys.Clock, model.StoreListener } {
     out
 }
 
+/// Whether a card in any project shows the page at `path`.
+fn AppState.shows_page(s: AppState, path: str) -> bool needs { std.sys.Fs } {
+    for project in s.known_projects() {
+        let Result.Ok(board) = try s.board(project) else { continue }
+        if board.cards.any({ c => c.kind is .Artboard && c.html_path == .Some(path.clone()) }) { return true }
+    }
+    false
+}
+
 priv fn stamp_cards(mut board: model.Board, path: str, revision: Option<str>) -> Vec<model.Card> {
     let hit: Vec<model.Card> = []
     for i in 0..board.cards.len() {

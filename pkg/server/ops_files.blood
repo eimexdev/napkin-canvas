@@ -205,7 +205,8 @@ priv fn file_write(ctx: Ctx, input: Input) -> str needs { OpServices } fails { S
     let folder = parent_path(file.path) ?? ""
     make_folder(folder)?
     if !is_below(resolve_or_fail(folder)?, root.real) { fail ServerError.bad_request("Path ${debug_str(said)} escapes the project folder") }
-    ctx.state.guard.mark_self_write(file.path, bytes)
+    // The watcher puts a page that is on no board yet there, so it has to hear of that one.
+    if !is_html(file.path) || ctx.state.shows_page(resolved_or_same(file.path)) { ctx.state.guard.mark_self_write(file.path, bytes) }
     std.sys.Fs.write_durable(file.path, bytes, .Stable) catch {
         e => fail ServerError.internal("Cannot write ${file.path}: ${io_text(e)}")
     }

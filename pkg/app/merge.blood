@@ -9,15 +9,50 @@ namespace app
 /// - only in `local`: added by the person, kept;
 /// - only on `disk`: added by an agent, kept (unless it was in `base`: the person deleted it).
 ///
-/// Order follows `local`, with what agents added after it in disk order.
+/// Order follows `local`, with what agents added after it in disk order. No two cards come out with one code because of the
+/// merge: those on the disk keep theirs, which agents have been told.
 pub fn merge_board(base: model.Board, local: model.Board, disk: model.Board) -> model.Board {
     let cards = merge_items(base.cards, local.cards, disk.cards, { c => c.id.clone() }, model.merge_card)
     let edges = merge_items(base.edges, local.edges, disk.edges, { e => e.id.clone() }, { _, local, _ => local.clone() })
     let excluded = merge_items(base.excluded_artboards, local.excluded_artboards, disk.excluded_artboards, { path => path.clone() }, { _, local, _ => local.clone() })
+    settle_codes(mut cards, disk.cards)
     let live: Set<str> = Set.new()
     for c in cards { if c.kind is .Artboard && c.html_path is .Some(path) { let _ = live.insert(path.clone()) } }
     excluded.retain { path => !live.contains(path) }
     model.Board { cards, edges, excluded_artboards: excluded }
+}
+
+/// Gives a card whose code belongs to another card on the disk its own code from there, or a new one if it is not there yet.
+priv fn settle_codes(mut cards: Vec<model.Card>, disk: [model.Card]) {
+    let owner: Map<str, str> = Map.new()
+    let codes: Map<str, str> = Map.new()
+    for c in disk {
+        if c.code is .Some(code) {
+            if !owner.contains(std.text.lower(code)) { owner.insert(std.text.lower(code), c.id.clone()) }
+            codes.insert(c.id.clone(), code.clone())
+        }
+    }
+    let taken: Set<str> = Set.new()
+    for c in cards { if c.code is .Some(code) { let _ = taken.insert(std.text.lower(code)) } }
+    let sheet: u32 = 0
+    let next: u64 = 0
+    for i in 0..cards.len() {
+        let .Some(code) = cards[i].code else { continue }
+        let .Some(holder) = owner.lookup(std.text.lower(code)) else { continue }
+        if holder == cards[i].id { continue }
+        if codes.lookup(cards[i].id) is .Some(own) {
+            cards[i].code = .Some(own)
+            continue
+        }
+        if sheet == 0 { sheet = model.next_sheet_number(model.Board { cards: cards.clone() }) }
+        let fresh = model.sheet_code(sheet, next)
+        while taken.contains(std.text.lower(fresh)) {
+            next += 1
+            fresh = model.sheet_code(sheet, next)
+        }
+        next += 1
+        cards[i].code = .Some(fresh)
+    }
 }
 
 /// `both` makes one of what differs from `base` in `local`: `both(base, local, disk)`.

@@ -659,7 +659,7 @@ fn describe(name: str) -> Spec {
         .read_only()
         "boards_list" => spec(
             "List the open boards",
-            "List the boards open in the window, each a tab: id, name, folder, project, the agents on it, inFront (the person looks at it) and yours (your calls go to it). You stay on your board whatever is in front. Works also when your own board was closed.",
+            "List the boards open in the window, each a tab: id, name, folder, watched (its pages become cards by themselves), project, the agents on it, inFront (the person looks at it) and yours (your calls go to it). You stay on your board whatever is in front. Works also when your own board was closed.",
             [],
             [],
         )
@@ -996,7 +996,7 @@ fn describe(name: str) -> Spec {
         .read_only()
         "file_write" => spec(
             "Write a project file",
-            "Write a file inside the project workspace (creating parent directories as needed via an atomic write) and trigger artboard reload and cache invalidation for dependent .css, images or fonts. Use encoding \"utf8\" (default) for text files or \"base64\" for binary assets.",
+            "Write a file inside the project workspace (creating parent directories as needed via an atomic write) and trigger artboard reload and cache invalidation for dependent .css, images or fonts. A new .html file becomes a card. Use encoding \"utf8\" (default) for text files or \"base64\" for binary assets.",
             [
                 ("path", id("File path relative to the project root, e.g. \"tokens.css\" or \"assets/hero.png\".")),
                 ("content", string("File contents: UTF-8 text when encoding is utf8, or base64-encoded bytes when encoding is base64.")),

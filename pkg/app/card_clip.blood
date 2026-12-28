@@ -44,6 +44,8 @@ pub struct PasteOutcome {
     pub new_ids: Vec<str> = []
     /// Whole paths of the files written.
     pub created_files: Vec<str> = []
+    /// The SHA-256 of each of them, as written.
+    pub created_hashes: Vec<str> = []
     /// What was left out or will not look the same, for the person.
     pub warnings: Vec<str> = []
 }
@@ -293,9 +295,11 @@ priv fn copy_page(raw: str, folders: ClipFolders, guard: watcher.SelfWriteGuard,
     // Before it is there: the watcher would put a card for it on the board too.
     guard.mark_self_write(path, html)
     std.sys.Fs.write_durable(path, html, .Stable) catch { _ => fail NotPasted { why: "$name cannot be saved in $dir" } }
+    let hash = watcher.sha256_hex(html)
     outcome.created_files.push(path.clone())
+    outcome.created_hashes.push(hash.clone())
     input.html_path = .Some(path.clone())
-    input.revision = .Some(watcher.sha256_hex(html))
+    input.revision = .Some(hash)
     if folders.same { return }
     if left_behind(path, name, html) is .Some(why) { outcome.warnings.push(why.clone()) }
 }
@@ -325,6 +329,7 @@ priv fn copy_picture(raw: str, folders: ClipFolders, guard: watcher.SelfWriteGua
     guard.mark_self_write(path, bytes)
     std.sys.Fs.write_durable(path, bytes, .Stable) catch { _ => fail NotPasted { why: "$name cannot be saved in $images" } }
     outcome.created_files.push(path.clone())
+    outcome.created_hashes.push(watcher.sha256_hex(bytes))
     path
 }
 

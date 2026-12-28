@@ -17,7 +17,7 @@ The design is a folder of ordinary `.html` files. Each file is a card on the boa
 5. Look after every section (`review`). Fix what is wrong before you add more.
 6. In a set, finish one artboard completely. It settles the style; the others follow it.
 
-A page starts like this. Without the `canvas-viewport` line it is 1920x1080:
+A page starts like this. The `canvas-viewport` line gives its size. Without it, that is the `width` and `height` in px of `html` or `body` in the CSS, else 1920x1080:
 
 ```html
 <!doctype html>

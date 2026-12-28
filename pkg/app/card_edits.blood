@@ -149,9 +149,12 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
             return false
         }
     }
-    v.copy_files = outcome.created_files.clone()
-    // The cards are saved when they are let go, whenever that is.
-    for path in v.copy_files { v.manager.guard.hold(path) }
+    v.copy_files.clear()
+    for i in 0..outcome.created_files.len() {
+        v.copy_files.push((outcome.created_files[i].clone(), outcome.created_hashes[i].clone()))
+        // The cards are saved when they are let go, whenever that is.
+        v.manager.guard.hold(outcome.created_files[i])
+    }
     v.it.drag_copies(outcome.new_ids, v.board, before)
     v.dirty = true
     v.publish_selection()
@@ -159,10 +162,15 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
     true
 }
 
-/// Esc took the copies off the board again. Nothing else has their files yet.
-fn BoardView.drop_copies(mut v: BoardView) needs { std.sys.Fs } {
-    for path in v.copy_files {
-        std.sys.Fs.remove(path) ?? ()
+/// Esc took the copies off the board again. A file that somebody has written to since then is theirs and stays.
+fn BoardView.drop_copies(mut v: BoardView) needs { AppServices } {
+    for (path, hash) in v.copy_files {
+        let now = (try std.sys.Fs.read_regular_bounded(path, MOST_PAGE)).ok()
+        if now is .Some(bytes) && watcher.sha256_hex(bytes) == hash {
+            std.sys.Fs.remove(path) ?? ()
+        } else if is_file(path) {
+            v.show_toast("${file_name(path) ?? path.clone()} stays in the folder: it was changed meanwhile")
+        }
         v.manager.guard.forget(path)
     }
     v.copy_files.clear()
@@ -171,7 +179,7 @@ fn BoardView.drop_copies(mut v: BoardView) needs { std.sys.Fs } {
 
 /// The copies stay where they were let go.
 fn BoardView.keep_copies(mut v: BoardView) needs { std.sys.Clock, std.sys.Fs } {
-    for path in v.copy_files { v.manager.guard.let_go(path) }
+    for (path, _) in v.copy_files { v.manager.guard.let_go(path) }
     v.copy_files.clear()
 }
 
