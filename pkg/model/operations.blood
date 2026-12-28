@@ -17,7 +17,7 @@ pub fn safe_name(name: str) -> str fails { ModelError } {
         let b: u8 = name.byte(i)
         if !(std.text.is_ascii_alnum(b) || b == '_' || b == '-') { ok = false }
     }
-    if !ok { fail ModelError.InvalidName(name.clone()) }
+    if !ok || !has_plain_names(name) { fail ModelError.InvalidName(name.clone()) }
     name.clone()
 }
 
@@ -42,7 +42,7 @@ pub fn card_index(board: Board, id_or_code: str) -> u64 fails { ModelError } {
 priv fn artboard_index_by_file(board: Board, file: str) -> Option<u64> {
     let wanted: str = trimmed(file)
     if file_name_of(wanted) is .None { return .None }
-    let tail: Vec<str> = parts(wanted)
+    let tail: Vec<str> = parts(slashed(wanted))
     // As it is written first: there can be a file of either spelling.
     for loose in [false, true] {
         let found: Option<u64> = .None

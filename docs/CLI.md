@@ -2,9 +2,10 @@
 
 One program, `napkin`, does everything: it is the app, the server, the bridge for agents and a set of commands for files. `napkin <command> --help` lists every option.
 
-On a Mac [the installer](../README.md#get-it-running) links it into `~/.local/bin`. If you took the app from the zip, make the link yourself: `mkdir -p ~/.local/bin && ln -s "/Applications/Napkin Canvas.app/Contents/MacOS/napkin" ~/.local/bin/napkin`. On Linux you [build it](../README.md#on-linux).
+On a Mac [the installer](../README.md#get-it-running) links it into `~/.local/bin`. If you took the app from the zip, make the link yourself: `mkdir -p ~/.local/bin && ln -s "/Applications/Napkin Canvas.app/Contents/MacOS/napkin" ~/.local/bin/napkin`. You build it yourself on [Linux](../README.md#on-linux) and [Windows](../README.md#on-windows).
 
 - [Commands](#commands)
+- [Without a window](#without-a-window)
 - [Examples](#examples)
 - [Updating](#updating)
 - [PDF export](#pdf-export)
@@ -16,19 +17,36 @@ On a Mac [the installer](../README.md#get-it-running) links it into `~/.local/bi
 |---|---|
 | `napkin open [DIR]` | Opens a folder of artboards in the app and starts the server for agents. Without `DIR` it opens the [tabs](BOARD.md#tabs) you had, or the home screen, which lists your boards. `napkin open .` opens the current folder. `DIR` can also be the name of a board on `napkin boards`. Options: `--project`, `--host`, `--port` (default `4318`), `--data-dir` (default `<DIR>/.canvas-data`), `--light`, `--dark`. |
 | `napkin serve [DIR]` | Runs the server without a window (HTTP and SSE), watches `DIR` if you give one, and prints the address and how to connect agents. It takes the same `--project`, `--host`, `--port` and `--data-dir`. For servers on a network there are `--token`, `--allow-insecure-no-auth`, `--allowed-origin` and `--public-url`: see [deploy/README.md](../deploy/README.md). |
+| `napkin serve DIR --background` | The same, but returns once the server answers and prints only its address. When that folder is served already, it prints that address and starts nothing. |
+| `napkin status` | Lists the servers that `napkin serve` runs on this machine, with their folders, and says when one does not answer. `--json`. |
+| `napkin stop [DIR]` | Ends the server of a folder, or the only one there is. `--all` ends all of them. What was changed is on disk before it ends. The app is never ended by it. |
 | `napkin boards` | Lists the boards you have opened, the last one first, with their folders. `--scan [DIR]` finds boards that are already on disk (in your home folder if you name none). `--forget FOLDER` and `--prune` take boards off the list and do not touch their folders. `--json`. |
-| `napkin mcp` | Connects an agent to a running server over MCP. Options: `--url`, `--agent`, `--token`. Only JSON-RPC goes to stdout, logs go to stderr. See [Connecting agents](MCP.md). |
+| `napkin mcp` | Connects an agent to a running server over MCP. Options: `--url`, `--agent`, `--token`. With `--dir DIR` instead of `--url` it finds the app or a server that has the folder open, or starts one without a window, which stays until `napkin stop`. Only JSON-RPC goes to stdout, logs go to stderr. See [Connecting agents](MCP.md). |
 | `napkin shot FILE` | Draws an artboard as a PNG. Options: `-o`, `--width`, `--height`, `--scale` (0.1 to 4), `--selector` (only this element), `--json`. |
 | `napkin pdf INPUTS... -o OUT` | Writes `.html` files and folders as one PDF. Folders are read in natural order (`2` before `10`), and each page has the size of its artboard. Options: `--width`, `--height`, `--compression original\|lossless\|share`, `--json`. |
 | `napkin inspect FILE` | Prints JSON for every element: tag, selector, box, computed styles, text, line and byte positions, and also `overflows` and `netFailures`. `--selector` picks elements, `--x` with `--y` asks what is at a point, `--limit` (default 100) sets how many. `--tree` prints a short outline, `--max-depth` limits it. |
 | `napkin patch FILE --selector CSS` | Changes one element in the file: `--text`, `--style K=V` (can be repeated; `K=` removes it), `--nudge DX,DY`, `--resize W,H` (`640,` or `,360` for one side), `--hide`, `--show` or `--delete`. `--dry-run` only shows the change. `--json`. |
-| `napkin api OP [JSON]` | Calls one operation of the server and prints the answer. The JSON can be written on the line, read from stdin (`-`) or from a file (`@file.json`). Names of MCP tools such as `board_get` work too. `--board` names the open board to ask by name, folder or id, the one in front if not given. `--fields` prints what the operation takes and needs no server. |
+| `napkin api OP [JSON]` | Calls one operation of the server and prints the answer. The JSON can be written on the line, read from stdin (`-`) or from a file (`@file.json`). Names of MCP tools such as `board_get` work too. `--board` names the open board to ask by name, folder or id, the one in front if not given. `--dir DIR` works as for `napkin mcp`, names the board already and so does not go with `--board`. With it, `--project` is the one the folder is served as, if not given. `--fields` prints what the operation takes and needs no server. |
+| `napkin guide [TOPIC]` | Prints a [guide](MCP.md#guides) for agents on designing well, for example `start`, `brief` or `review`. Without a topic it lists them. It needs no server. |
 | `napkin bench` | Measures the engine: see [Benchmarks](BENCHMARKS.md). |
 | `napkin update` | Puts the newest release in the place of the installed app. `--check` only says whether there is one. See [Updating](#updating). |
 
-`shot`, `pdf`, `inspect` and `patch` work on files directly and need no server. On Linux everything but `napkin update` runs too, and `napkin update --check` does too.
+`shot`, `pdf`, `inspect` and `patch` work on files directly and need no server. On Linux and Windows everything runs but `napkin update`; `napkin update --check` does. `napkin open` needs a screen, all other commands work without one.
 
 An error prints `error: …` to stderr and ends with code 1. A wrong option ends with code 2. `napkin api` ends with code 1 when the server answers with an error.
+
+## Without a window
+
+Nothing but `napkin open` needs a screen, so an agent in a container, over SSH or in CI has all of it:
+
+```bash
+napkin api artboard.create '{"title": "Cover", "body": "<h1>Hello</h1>"}' --dir my-board   # starts a server for the folder
+napkin api artboard.shot '{"cardId": "1A", "scale": 0.5}' --dir my-board                    # asks the same one
+napkin api export.pdf '{}' --dir my-board
+napkin stop my-board
+
+claude mcp add napkin -- napkin mcp --dir my-board --agent Claude                           # or over MCP
+```
 
 ## Examples
 
@@ -134,7 +152,7 @@ An option on the command line wins over the variable.
 | `NAPKIN_URL` | `mcp`, `api` | The address of the server, `http://127.0.0.1:4318` if not set |
 | `NAPKIN_AGENT` | `mcp`, `api` | The agent's name on the board |
 | `NAPKIN_TOKEN` | `serve`, `mcp`, `api` | The token of a server that asks for one |
-| `NAPKIN_BOARD` | `api` | Same as `--board` |
+| `NAPKIN_BOARD` | `api` | Same as `--board`. Not looked at with `--dir` |
 | `NAPKIN_PROJECT` | `serve`, `mcp`, `api` | The project of the board, `default` if not set |
 | `NAPKIN_HOST`, `NAPKIN_PORT`, `NAPKIN_DATA_DIR` | `serve` | Same as `--host`, `--port`, `--data-dir` |
 | `NAPKIN_ALLOW_INSECURE_NO_AUTH`, `NAPKIN_ALLOWED_ORIGINS`, `NAPKIN_PUBLIC_URL` | `serve` | For servers on a network: see [deploy/README.md](../deploy/README.md) |
@@ -142,4 +160,5 @@ An option on the command line wins over the variable.
 | `NAPKIN_LOG` | `open`, `serve` | The lines with `INFO` on stderr: they are shown unless this is `warn`, `error` or `off` |
 | `NAPKIN_NO_UPDATE_CHECK` | `open` | `1` keeps the app from looking for a newer version when it opens |
 | `NAPKIN_DOWNLOAD`, `NAPKIN_APP_DIR`, `NAPKIN_BIN_DIR` | `update`, `open` | For tests of an update: where the files of a release are (an address or a folder), and what stands for `/Applications` and `~/.local/bin` |
-| `NAPKIN_GPU` | `open` | `cpu` draws the window without the graphics card, to find out whether a fault comes from it |
+| `NAPKIN_SCALE` | `open` | On Windows, how large the window draws: `2` for a screen with twice the pixels. If not set, the desktop's own setting counts |
+| `NAPKIN_GPU` | `open` | On a Mac and on Linux, `cpu` draws the window without the graphics card, to find out whether a fault comes from it |

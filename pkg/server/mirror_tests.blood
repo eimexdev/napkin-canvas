@@ -67,7 +67,7 @@ priv fn PageFolder.arrive(d: PageFolder, names: Vec<str>) -> Vec<model.Card> nee
 
 priv fn PageFolder.mirror(d: PageFolder) -> Vec<model.Card> needs { StoreServices } fails { Trouble } {
     let found = watcher.discover_artboards(d.folder) catch { why => fail Trouble { what: "$why" } }
-    match move (try sync_workspace(d.store, "deck", found)) {
+    match move (try sync_workspace(d.store, "deck", found, Set.new())) {
         .Ok(cards) => cards
         .Err(why) => fail Trouble { what: "$why" }
     }
@@ -243,4 +243,32 @@ test "the workspace is on the board, and said to be, before a taken port ends th
         }
         assert failure == ""
     }
+}
+
+test "a new page that was just written here is left to who wrote it, and one with a card keeps its place" {
+    provide { std.sys.Host, model.StoreListener.Silent } { assert in_temp { root: str => said(try own_pages(root)) } == "" }
+}
+
+/// One page changed here, one pasted here, and one from elsewhere.
+priv fn own_pages(root: str) needs { StoreServices } fails { Trouble } {
+    let deck = deck_at(root, "deck")
+    let guard = watcher.SelfWriteGuard.new()
+    defer guard.release()
+    let _ = deck.arrive(["01.html", "02.html"])?
+    for stem in ["02", "pasted"] {
+        let html = page_html(stem, "now", stem)
+        guard.mark_self_write("${deck.folder}/$stem.html", std.bytes.of_str(html))
+        write_file("${deck.folder}/$stem.html", html)?
+    }
+    write_file("${deck.folder}/03.html", page_html("03", "03", "03"))?
+    let found = watcher.discover_artboards(deck.folder) catch { why => fail Trouble { what: "$why" } }
+    let own = just_written(found, guard)
+    assert own.len() == 2
+    if (try sync_workspace(deck.store, "deck", found, own)) is .Err(why) { fail Trouble { what: "$why" } }
+    assert deck.orders()? == "01@1 02@2 03@3"
+}
+
+test "a link that leads back to the project folder names no file" {
+    assert forbidden("", false).is_some() && forbidden("", true).is_some()
+    assert forbidden("a.html", false).is_none() && forbidden(".canvas-data/tabs", false).is_some()
 }

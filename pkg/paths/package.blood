@@ -1,0 +1,7 @@
+/// Where a path leads: with its links followed and, on Windows, each name as it is on the disk.
+Package {
+    name: "paths"
+    caps: [.Fs]
+    test_caps: [.Env, .Fs]
+    deps: [Dep { name: "model" }]
+}

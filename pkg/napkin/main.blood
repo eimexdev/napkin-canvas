@@ -14,10 +14,10 @@ const DEFAULT_PORT: u16 = 4318
 /// Whether `exe` is the program inside a macOS app (`Name.app/Contents/MacOS/napkin`).
 fn in_app_bundle(exe: str) -> bool { app.bundle_of(exe).is_some() }
 
-/// The command line. Finder and the Dock start the app without arguments, and that means the home
+/// The command line. Finder, the Dock and the desktop of Windows start the app without arguments, and that means the home
 /// screen; typed in a terminal, a bare `napkin` prints the help.
-fn command_line(args: Vec<str>, exe: str) -> Vec<str> {
-    if args.is_empty() && in_app_bundle(exe) { ["open"] } else { args.clone() }
+fn command_line(args: Vec<str>, exe: str, from_desktop: bool = false) -> Vec<str> {
+    if args.is_empty() && (from_desktop || in_app_bundle(exe)) { ["open"] } else { args.clone() }
 }
 
 /// Whether the request draws pages, and so needs the list of the system's fonts. `serve` reads it itself:
@@ -30,6 +30,8 @@ fn run(wanted: Request) needs { app.AppHost, std.sys.Dns, std.sys.FsSys, std.sys
     match wanted {
         .Open(args) => run_open(args)?
         .Serve(args) => run_serve(args)?
+        .Status(args) => run_status(args)
+        .Stop(args) => run_stop(args)?
         .Boards(args) => run_boards(args)?
         .Mcp(args) => run_mcp(args)?
         .Shot(args) => run_shot(args)?
@@ -38,6 +40,7 @@ fn run(wanted: Request) needs { app.AppHost, std.sys.Dns, std.sys.FsSys, std.sys
         .Patch(args) => run_patch(args)?
         .Api(args) => run_api(args)?
         .Bench(args) => run_bench(args)?
+        .Guide(args) => run_guide(args)?
         .Update(args) => run_update(args)?
     }
 }
@@ -72,8 +75,8 @@ pub fn main() -> u8 {
             args.push(shown)
         }
         let exe = (try std.sys.Process.self_path()).ok() ?? ""
-        let wanted = try { parse_args(command_line(args, exe), broken)? } catch { stop => return finish(stop) }
-        if wanted is .Serve(_) { sk.start_sparing() }
+        let wanted = try { parse_args(command_line(args, exe, mac.from_desktop()), broken)? } catch { stop => return finish(stop) }
+        if wanted is .Serve(a) && !a.background { sk.start_sparing() }
         let done = false
         if draws(wanted) {
             scope {

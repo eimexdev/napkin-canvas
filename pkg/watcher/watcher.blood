@@ -464,7 +464,7 @@ pub struct WorkspaceWatcher {
 /// Scans `root`. It is canonicalized, so every path in events and in
 /// [[watcher.WorkspaceWatcher.artboards]] is canonical.
 pub fn WorkspaceWatcher.start(root: str) -> WorkspaceWatcher needs { std.sys.Fs } fails { WatchError } {
-    let canonical: str = try { std.sys.Fs.resolve(root)? } catch {
+    let canonical: str = try { paths.resolve(root)? } catch {
         e => fail WatchError.Io { path: root.clone(), source: e },
     }
     require_directory(canonical)?
@@ -614,7 +614,7 @@ priv fn poll_os(mut os: watch.Watch, mut paths: Set<str>, mut rescan: bool) -> b
     let failed: bool = (try os.next_batch(mut batch, 0)) is .Err(_)
     let dropped: u64 = os.take_overflow(mut overflows)
     for event in batch {
-        let _ = paths.insert(normalize_path(event.path))
+        let _ = paths.insert(normalize_path(model.slashed(event.path)))
     }
     if dropped > 0 || failed { rescan = true }
     batch.len() > 0 || dropped > 0

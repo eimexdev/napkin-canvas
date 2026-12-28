@@ -9,16 +9,63 @@ priv const MOST_READ: u64 = 256 * 1024 * 1024
 priv fn board_get(ctx: Ctx) -> str needs { std.sys.Fs, std.sys.Clock } fails { ServerError } {
     let board = board_of(ctx)?
     let (agents, claims) = ctx.hub.agents_and_claims()
+    let mentions = model.extract_mentions(board, ctx.agent, false)
     let out = Obj.new()
     out.text("project", ctx.project)
     out.put("areas", model.areas(board))
     out.put("cards", board.cards)
     out.put("edges", board.edges)
-    out.put("mentions", model.extract_mentions(board, ctx.agent, false))
+    out.put("mentions", mentions)
     out.put("agents", agents)
     out.put("claims", claims)
     out.put("selection", ctx.hub.selection())
     if !board.excluded_artboards.is_empty() { out.put("excludedArtboards", board.excluded_artboards) }
+    let others: u64 = 0
+    for agent in agents { if ctx.agent != .Some(agent.name.clone()) { others += 1 } }
+    out.raw("guides", guides_json(board, mentions.len(), others))
+    out.finish()
+}
+
+/// The guides that fit the board, each with what on it says so.
+priv fn guides_json(board: model.Board, mentions: u64, others: u64) -> str {
+    let seen = guides.Board { mentions, others }
+    for card in board.cards {
+        if card.kind is .Image { seen.images += 1 }
+        if card.kind is .Artboard {
+            let size = card.viewport_or_default()
+            let name = card.code ?? card.title ?? card.id
+            let file = card.html_path ?? ""
+            seen.artboards.push(guides.Artboard { name: name.clone(), file: file.clone(), width: size[0], height: size[1] })
+        }
+    }
+    let listed: Vec<str> = []
+    for fit in guides.fitting(seen) {
+        let o = Obj.new()
+        o.text("topic", fit.topic)
+        o.text("why", fit.why)
+        listed.push(o.finish())
+    }
+    json_array(listed)
+}
+
+/// One guide, or without a topic the list of them. The bridge and `napkin guide` answer the same without a server.
+priv fn guide_get(input: Input) -> str fails { ServerError } {
+    let out = Obj.new()
+    if filled(input.text("topic")) is .Some(topic) {
+        let .Some(guide) = guides.find(topic) else { fail ServerError.not_found(guides.unknown(topic)) }
+        out.text("topic", guide.topic)
+        out.text("when", guide.when)
+        out.text("text", guide.text)
+        return out.finish()
+    }
+    let listed: Vec<str> = []
+    for guide in guides.GUIDES {
+        let o = Obj.new()
+        o.text("topic", guide.topic)
+        o.text("when", guide.when)
+        listed.push(o.finish())
+    }
+    out.raw("guides", json_array(listed))
     out.finish()
 }
 

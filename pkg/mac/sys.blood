@@ -92,9 +92,36 @@ pub shareable extern service Waker {
     fn set_bits(bits: u32, at: Addr) -> i32 = "OSAtomicOr32OrigBarrier"
     fn signal_source(source: Addr) = "CFRunLoopSourceSignal"
     fn wake_loop(run_loop: Addr) = "CFRunLoopWakeUp"
+    @target(os: "windows") fn nw_wake() = "nw_wake"
 }
 
 pub extern service Kit {
+    // -- Windows, `native/window.h` --
+    @target(os: "windows") fn nw_open(title: std.ffi.CStr, w: f64, h: f64, min_w: f64, min_h: f64, flags: u32) -> i32 = "nw_open"
+    @target(os: "windows") fn nw_close() = "nw_close"
+    @target(os: "windows") fn nw_poll(timeout_ns: u64, mut out: NativeEvent) -> i32 = "nw_poll"
+    @target(os: "windows") fn nw_text(mut out: [u8]) -> u64 = "nw_text"
+    @target(os: "windows") fn nw_redraw() = "nw_redraw"
+    @target(os: "windows") fn nw_metrics() -> Metrics = "nw_metrics"
+    @target(os: "windows") fn nw_rate() -> f64 = "nw_rate"
+    @target(os: "windows") fn nw_id() -> u64 = "nw_id"
+    @target(os: "windows") fn nw_present(px: [u8], w: u32, h: u32) = "nw_present"
+    @target(os: "windows") fn nw_title(title: std.ffi.CStr) = "nw_title"
+    @target(os: "windows") fn nw_theme(dark: i32) = "nw_theme"
+    @target(os: "windows") fn nw_system_dark() -> i32 = "nw_system_dark"
+    @target(os: "windows") fn nw_focus() = "nw_focus"
+    @target(os: "windows") fn nw_fullscreen(on: i32) = "nw_fullscreen"
+    @target(os: "windows") fn nw_is_fullscreen() -> i32 = "nw_is_fullscreen"
+    @target(os: "windows") fn nw_cursor(icon: i32) = "nw_cursor"
+    @target(os: "windows") fn nw_ime(on: i32) = "nw_ime"
+    @target(os: "windows") fn nw_ime_at(x: f64, y: f64, w: f64, h: f64) = "nw_ime_at"
+    @target(os: "windows") fn nw_live(handler: std.ffi.CFn<fn(u64) -> ()>, ctx: u64) = "nw_live"
+    @target(os: "windows") fn nw_copy(kind: i32, bytes: [u8], first: i32) -> i32 = "nw_copy"
+    @target(os: "windows") fn nw_paste(kind: i32, most: u64) -> u64 = "nw_paste"
+    @target(os: "windows") fn nw_pick_folder(title: std.ffi.CStr, dir: std.ffi.CStr) -> u64 = "nw_pick_folder"
+    @target(os: "windows") fn nw_local_time(mut out: [u8]) -> u64 = "nw_local_time"
+    @target(os: "windows") fn nw_alone() -> i32 = "nw_alone"
+
     // -- messages --
     // Named for what they answer (`send` nothing, `get` an object, `find` one or nil, `own` one to
     // release, `ask` yes or no) and what they take after the receiver and the selector. `@objc` would be

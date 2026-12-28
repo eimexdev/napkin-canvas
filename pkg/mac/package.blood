@@ -1,11 +1,12 @@
-/// `mac`: one window, AppKit's with a Metal layer or X11's with Vulkan, its input and input method, cursors, panels and
-/// clipboard, for programs that own their event loop. Also picture files through ImageIO, without a window.
+/// `mac`: one window, AppKit's with a Metal layer, X11's with Vulkan or Win32's with pixels from the CPU, its input and input
+/// method, cursors, panels and clipboard, for programs that own their event loop. Also picture files through ImageIO, without a window.
 Package {
     name: "mac"
     entry: "mac.demo.main"
     ffi: Ffi {
         // The foreign functions used are listed in `sys.blood`, `gpu.blood` and `imageio.blood`.
         symbols: ["*"]
+        windows: Link { c_sources: ["native/windows.c"], libs: ["user32", "gdi32", "shell32", "ole32", "imm32", "dwmapi", "advapi32", "shcore", "windowscodecs"] }
         macos: Link {
             frameworks: ["AppKit", "Metal", "QuartzCore", "Carbon", "ImageIO", "CoreGraphics", "CoreFoundation"]
         }

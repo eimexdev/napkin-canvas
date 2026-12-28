@@ -38,7 +38,7 @@ fn artboards_in(dir: str) -> Vec<watcher.DiscoveredArtboard> needs { std.sys.Fs,
 
 fn run_pdf(args: PdfArgs) needs { sk.Lib, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, Sys } fails { Failure } {
     let started = now_ms()
-    let out = args.out.clone()
+    let out = model.slashed(args.out)
     let pages = collect_pdf_pages(args.inputs, args.width, args.height)?
     let cache = render.ArtboardCache.new()
     cache.engine.folder = "."

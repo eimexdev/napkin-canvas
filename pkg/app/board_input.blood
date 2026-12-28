@@ -167,14 +167,14 @@ fn BoardView.on_pointer_pressed(mut v: BoardView, mut ui: render.Ui, at: model.P
 fn BoardView.pointer_down(mut v: BoardView, mut ui: render.Ui, at: model.Point) needs { AppServices } {
     let before = v.before()
     let cmds = v.it.on_pointer_down(at, mut v.board, mut v.history)
-    v.copy_files.clear()
+    v.keep_copies()
     v.follow(mut ui, cmds, before)
 }
 
 fn BoardView.pointer_up(mut v: BoardView, mut ui: render.Ui, at: model.Point) needs { AppServices } {
     let before = v.before()
     let cmds = v.it.on_pointer_up(at, mut v.board, mut v.history)
-    v.copy_files.clear()
+    v.keep_copies()
     v.follow(mut ui, cmds, before)
 }
 

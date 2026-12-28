@@ -1,0 +1,140 @@
+namespace napkin
+
+test "a note that a killed server left behind is cleared away, and counts for nobody" {
+    provide { std.sys.Host, Sys } {
+        let temp = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move temp)
+        let dir = std.path.join(temp.path(), "servers")
+        // Nothing listens on port 1. The process is this one: a number alone must not be enough to be taken for a server.
+        let gone = Serving { pid: std.sys.Process.pid().to_u64(), url: "http://127.0.0.1:1", folder: "/work/deck", project: "default", watched: true, start: "abc" }
+        note_serving(dir, gone)
+        std.sys.write_text(std.path.join(dir, "half.json"), "{\"pid\":")?
+        assert std.sys.Fs.list(dir)?.len() == 2
+        let found = look_for_servers(dir)
+        assert found.running.is_empty() && found.silent.is_empty() && std.sys.Fs.list(dir)?.is_empty()
+        assert health(Serving { pid: 1, url: "http://127.0.0.1:1", folder: "", project: "", watched: true, start: "" }) == .Gone
+        assert look_for_servers(std.path.join(temp.path(), "none")).running.is_empty()
+    }
+}
+
+test "a note with the number of another program counts for nobody, and a server that is busy keeps its note" {
+    provide { std.sys.Host, Sys, std.tasks.PoolTasks } {
+        let temp = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move temp)
+        let dir = std.path.join(temp.path(), "servers")
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let me = std.sys.Process.pid().to_u64()
+        let deck = Serving { pid: me, url: "http://127.0.0.1:${std.sys.Net.local_port(listener)?}", folder: "/work/deck", project: "default", watched: true, start: "abc" }
+        note_serving(dir, deck)
+        let said = "{\"instance\":\"${instance_of(me, "abc")}\"}"
+
+        let (found, _) = scope {
+            let server = fork { answer_once(listener, "200 OK", said) }
+            let found = look_for_servers(dir)
+            (found, std.tasks.Task.join_ok(move server))
+        }
+        assert found.running == [deck.clone()] && found.silent.is_empty()
+
+        // Process 1 runs too, and is not what answers there.
+        let other = deck.clone()
+        other.pid = 1
+        let (health_of_other, _) = scope {
+            let server = fork { answer_once(listener, "200 OK", said) }
+            let said = health(other)
+            (said, std.tasks.Task.join_ok(move server))
+        }
+        assert health_of_other == .Gone
+
+        let (busy, _) = scope {
+            let server = fork { answer_once(listener, "503 Service Unavailable", "{}") }
+            let busy = look_for_servers(dir)
+            (busy, std.tasks.Task.join_ok(move server))
+        }
+        assert busy.running.is_empty() && busy.silent == [deck.clone()] && std.sys.Fs.list(dir)?.len() == 1
+    }
+}
+
+test "what serves a folder is read from the command line" {
+    provide { std.sys.Host } {
+        let .Serve(args) = typed(["serve", "deck", "--port", "0", "--background"])? else { fail failure("unexpected") }
+        assert args.background && args.given == ["serve", "deck", "--port", "0", "--background"]
+        let .Mcp(bridge) = typed(["mcp", "--dir", "deck", "--agent", "Claude"])? else { fail failure("unexpected") }
+        assert bridge.dir == .Some("deck")
+        let .Api(call) = typed(["api", "board.get", "--dir", "deck"])? else { fail failure("unexpected") }
+        assert call.dir == .Some("deck")
+        let .Stop(all) = typed(["stop", "--all"])? else { fail failure("unexpected") }
+        assert all.all && all.dir is .None
+        assert (try typed(["stop", "deck", "--all"])) is .Err(_)
+        let .Status(status) = typed(["status", "--json"])? else { fail failure("unexpected") }
+        assert status.json
+    }
+}
+
+test "a server that listens on every address, or on that of the network, is asked with GET and without curl" {
+    assert url_here("http://0.0.0.0:4318") == "http://127.0.0.1:4318" && url_here("http://[::]:80") == "http://[::1]:80"
+    assert url_here("http://192.168.0.2:4318") == "http://192.168.0.2:4318"
+    // Only there an address that is not loopback leads to this machine whatever its network.
+    if std.os.target() is .Windows { return }
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let port = std.sys.Net.local_port(listener)?
+        let (said, asked): (Option<std.json.Value>, str) = scope {
+            let server = fork { answer_once(listener, "200 OK", "{\"instance\":\"abc\"}") }
+            let said = health_of("http://0.0.0.0:$port")
+            (said, std.tasks.Task.join_ok(move server))
+        }
+        assert asked.starts_with("GET /health ")
+        let .Some(answer) = said else { fail failure("no answer") }
+        assert text_of(answer, "instance") == .Some("abc")
+    }
+}
+
+/// What the first to connect asks for, who gets `body`.
+fn answer_once(listener: std.os.Fd, status: str, body: str) -> str needs { std.sys.Net } {
+    let peer = std.sys.Net.accept(listener) catch { _ => return "" }
+    let got = std.bytes.Bytes.with_capacity(512)
+    let _ = std.sys.Net.recv_upto(peer, mut got, 4096) ?? 0
+    std.sys.Net.send(peer, std.bytes.of_str("HTTP/1.1 $status\r\ncontent-length: ${body.len()}\r\n\r\n$body")) ?? ()
+    std.sys.Net.close(move peer) ?? ()
+    std.text.from_utf8_lossy(got.view_of())
+}
+
+test "a folder that is served as another project than `default` is asked for under that one" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let place = Serving { pid: 1, url: "http://127.0.0.1:5000", folder: "/work/deck", project: "slides", watched: true, start: "abc" }.place()
+        assert place.url == "http://127.0.0.1:5000" && place.project == "slides"
+
+        let .Api(call) = typed(["api", "board.get", "--dir", "/work/deck"])? else { fail failure("unexpected") }
+        assert call.project_at(place) == "slides"
+        let .Api(named) = typed(["api", "board.get", "--dir", "/work/deck", "--project", "default"])? else { fail failure("unexpected") }
+        assert named.project_at(place) == "default"
+
+        // The app, with the folder open as a tab, and the note of a window that is gone.
+        let temp = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move temp)
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let url = "http://127.0.0.1:${std.sys.Net.local_port(listener)?}"
+        note_window(temp.path(), 7, "http://127.0.0.1:1")
+        assert window_urls(temp.path()).is_empty() && std.sys.Fs.list(temp.path())?.is_empty()
+        let open = scope {
+            let app = fork { answer_once(listener, "200 OK", "{\"boards\":[{\"id\":\"b1\",\"folder\":\"/work/deck\",\"project\":\"slides\"}]}") }
+            let open = open_board(url, "/work/deck")
+            let _ = std.tasks.Task.join_ok(move app)
+            open
+        }
+        let .Some(tab) = open else { fail failure("no board") }
+        assert tab.url == "$url?board=b1" && tab.project == "slides"
+
+        // One that keeps only its data there has none of the pages.
+        let other = scope {
+            let app = fork { answer_once(listener, "200 OK", "{\"boards\":[{\"id\":\"b1\",\"folder\":\"/work/deck\",\"watched\":false,\"project\":\"slides\"}]}") }
+            let open = open_board(url, "/work/deck")
+            let _ = std.tasks.Task.join_ok(move app)
+            open
+        }
+        assert other is .None
+    }
+}

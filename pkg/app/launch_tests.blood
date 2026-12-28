@@ -52,10 +52,17 @@ test "the new version opens once this one has ended, with its tabs and whatever 
     }
 }
 
+test "Explorer is given the path as an argument of its own, with backslashes" {
+    let command = reveal_on_windows("C:/w/a b & \"c\"/ü.html")
+    assert command.program == "explorer.exe" && command.args == ["/select,", "C:\\w\\a b & \"c\"\\ü.html"]
+}
+
 test "a file is shown in its folder, and a folder itself" {
     let deck = reveal_command("/work/deck", true)
     let page = reveal_command("/work/deck/01.html", false)
-    if std.os.target() is .MacOs {
+    if std.os.target() is .Windows {
+        assert deck.program == "explorer.exe" && page.args == ["/select,", "\\work\\deck\\01.html"]
+    } else if std.os.target() is .MacOs {
         assert deck.program == "open" && deck.args == ["-R", "/work/deck"] && page.args == ["-R", "/work/deck/01.html"]
     } else {
         assert deck.program == "xdg-open" && deck.args == ["/work/deck"] && page.args == ["/work/deck"]

@@ -1,0 +1,98 @@
+/// The guides for agents: finding one, listing them, and which ones fit a board.
+///
+/// `mcp` (`guide_get`), `server` (`guide.get`, `board.get`) and `napkin guide` all answer from here.
+namespace guides
+
+pub struct Guide {
+    pub topic: str
+    /// When to read it, in one sentence.
+    pub when: str
+    /// The whole guide in Markdown, title included.
+    pub text: str
+}
+
+/// The guide `topic` names; case, spaces and `_` for `-` do not matter.
+pub fn find(topic: str) -> Option<Guide> {
+    let wanted = std.text.ascii_lower_str(topic.trim()).replace("_", "-").replace(" ", "-")
+    if wanted.ends_with(".md") { wanted = wanted[..wanted.len() - 3].clone() }
+    for guide in GUIDES { if guide.topic == wanted { return .Some(guide.clone()) } }
+    .None
+}
+
+/// Every topic with when to read it, one a line.
+pub fn listing() -> str {
+    let width: u64 = 0
+    for guide in GUIDES { width = std.num.max(width, guide.topic.len()) }
+    let out = ""
+    for guide in GUIDES { out.push("${guide.topic}${std.text.repeat(" ", width - guide.topic.len() + 2)}${guide.when}\n") }
+    out
+}
+
+/// What to say about a topic there is no guide for.
+pub fn unknown(topic: str) -> str { "There is no guide `${topic.trim()}`. The guides, and when to read each:\n${listing()}" }
+
+/// An artboard as far as the choice of guides goes.
+pub struct Artboard {
+    /// How the person names it: its code, or its title.
+    pub name: str
+    pub file: str
+    pub width: u32
+    pub height: u32
+}
+
+/// What [[guides.fitting]] looks at.
+pub struct Board {
+    pub artboards: Vec<Artboard> = []
+    /// Cards that show a picture.
+    pub images: u64 = 0
+    /// Open notes for the agent that asks.
+    pub mentions: u64 = 0
+    /// Agents beside the one that asks.
+    pub others: u64 = 0
+}
+
+/// A guide worth reading for a board, and what on the board says so.
+pub struct Fit {
+    pub topic: str
+    pub why: str
+}
+
+/// The guides that fit a board, those about the person and other agents first.
+pub fn fitting(b: Board) -> Vec<Fit> {
+    let out: Vec<Fit> = []
+    if b.mentions > 0 { out.push(fit("feedback", if b.mentions == 1 { "a note is waiting for you" } else { "${b.mentions} notes are waiting for you" })) }
+    if b.others > 0 { out.push(fit("teamwork", if b.others == 1 { "another agent is here" } else { "${b.others} other agents are here" })) }
+    if b.artboards.is_empty() { out.push(fit("brief", "there is no artboard yet")) }
+    for a in b.artboards {
+        if a.width >= 320 && a.width <= 480 && a.height > a.width {
+            out.push(fit("phone-screen", "${a.name} is ${a.width} px wide"))
+            break
+        }
+    }
+    let slides: u64 = 0
+    for a in b.artboards { if a.width >= 1280 && a.width.to_u64() * 9 == a.height.to_u64() * 16 { slides += 1 } }
+    if slides >= 2 { out.push(fit("slides", "$slides artboards are 16:9")) }
+    if several_widths(b.artboards) is .Some(file) { out.push(fit("responsive", "$file is shown at several widths")) }
+    if b.artboards.len() >= 2 { out.push(fit("tokens", "${b.artboards.len()} artboards: change what they share in one place")) }
+    if b.images > 0 { out.push(fit("images", if b.images == 1 { "there is a picture on the board" } else { "there are ${b.images} pictures on the board" })) }
+    out
+}
+
+fn fit(topic: str, why: str) -> Fit { Fit { topic: topic.clone(), why: why.clone() } }
+
+/// The name of a file that artboards of different widths show.
+fn several_widths(artboards: Vec<Artboard>) -> Option<str> {
+    let seen: Map<str, u32> = Map.new()
+    for a in artboards {
+        if a.file.is_empty() { continue }
+        if seen.lookup(a.file) is .Some(width) {
+            if width != a.width { return .Some(file_name(a.file)) }
+        } else { seen.insert(a.file.clone(), a.width) }
+    }
+    .None
+}
+
+fn file_name(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len() - 1].clone()
+}

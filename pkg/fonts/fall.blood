@@ -238,6 +238,9 @@ priv fn System.whatever(mut s: System, w: Want, c: u32) -> Option<Pick> {
 /// Families that have most of what is written, for systems without tables of their own, in the order of fontconfig.
 priv const GENERAL: str = "Noto Sans|DejaVu Sans|Liberation Sans|Noto Sans Arabic|Noto Sans Hebrew|Noto Sans Devanagari|Noto Sans Thai|Noto Sans Symbols|Noto Sans Symbols 2|Noto Sans Symbols2|Noto Sans Math|Loma"
 priv const HAN: [str; 5] = ["Noto Sans CJK SC|Source Han Sans SC", "Noto Sans CJK JP|Source Han Sans", "Noto Sans CJK KR|Source Han Sans K", "Noto Sans CJK TC|Source Han Sans TC", "Noto Sans CJK HK|Noto Sans CJK TC|Source Han Sans HC"]
+// The fonts of Windows, in the order of Chrome's list there.
+priv const WINDOWS_GENERAL: str = "Tahoma|Segoe UI|Nirmala UI|Nirmala Text|Leelawadee UI|Ebrima|Gadugi|Myanmar Text|Javanese Text|Microsoft Himalaya|Microsoft Yi Baiti|Mongolian Baiti|Segoe UI Symbol|Cambria Math|Segoe UI Historic"
+priv const WINDOWS_HAN: [str; 5] = ["Microsoft YaHei|SimSun", "Yu Gothic|Meiryo|MS PGothic|MS Gothic", "Malgun Gothic|Gulim", "Microsoft JhengHei|PMingLiU|MingLiU-ExtB", "Microsoft JhengHei|MingLiU_HKSCS|MingLiU_HKSCS-ExtB"]
 priv const BROAD: str = "WenQuanYi Zen Hei|Droid Sans Fallback|IPAGothic|TakaoGothic|NanumGothic|FreeSans|FreeSerif|FreeMono|Symbola"
 
 fn System.any_char(mut s: System, family: str, w: Want, lang: str, c: u32) -> Option<Pick> {
@@ -249,9 +252,11 @@ fn System.any_char(mut s: System, family: str, w: Want, lang: str, c: u32) -> Op
     let w = Want { weight: 400.0, stretch: 100.0, slant: .Upright, plain: w.plain }
     if own { if s.pick(family, w) is .Some(p) { if s.has(p.entry, c) { return .Some(p) } } }
     let l = language(lang)
-    let han = HAN[if l == 0 || l > 5 { 0 } else { std.num.min(l, 4) }].clone()
-    let pictures = if !w.plain && in_runs(PICTURES[0..PICTURES.len()], c) { "Noto Color Emoji|Twitter Color Emoji|EmojiOne Color" } else { "" }
-    for list in [pictures, GENERAL.clone(), han, HAN[1].clone(), HAN[2].clone(), BROAD.clone()] {
+    let windows = std.os.target() is .Windows
+    let hans = if windows { WINDOWS_HAN } else { HAN }
+    let han = hans[if l == 0 || l > 5 { 0 } else { std.num.min(l, 4) }].clone()
+    let pictures = if !w.plain && in_runs(PICTURES[0..PICTURES.len()], c) { "${if windows { "Segoe UI Emoji|" } else { "" }}Noto Color Emoji|Twitter Color Emoji|EmojiOne Color" } else { "" }
+    for list in [pictures, if windows { WINDOWS_GENERAL.clone() } else { GENERAL.clone() }, han, hans[1].clone(), hans[2].clone(), BROAD.clone()] {
         for n in list.split("|") { if s.pick(n, w) is .Some(p) { if s.has(p.entry, c) { return .Some(p) } } }
     }
     s.whatever(w, c)

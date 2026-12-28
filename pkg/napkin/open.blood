@@ -1,7 +1,7 @@
 /// `napkin open`: the native app, on a board or on the home screen.
 namespace napkin
 
-const HEADLESS: str = "On a VM/headless host, run `napkin serve --host 0.0.0.0 --token <TOKEN>` and open it in any browser."
+const HEADLESS: str = "`napkin serve DIR --background` works without one, and shows the board in any browser."
 
 /// What the window shows.
 @derive(Eq, Show)
@@ -60,6 +60,9 @@ fn show(what: Opening) needs { app.AppHost, Sys } fails { Failure } {
         std.sys.Stdio.eprintln("canvas: opening ${board.workspace_dir} (project ${board.project}, server http://${what.host}:${what.port})")
     }
     let log = Log.open()
+    let notes = servers_dir() ?? ""
+    let pid = std.sys.Process.pid().to_u64()
+    defer if !notes.is_empty() { std.sys.Fs.remove(window_file(notes, pid)) ?? () }
     try {
         match what.board {
             .Some(board) => app.run_app(app.AppConfig {
@@ -69,8 +72,8 @@ fn show(what: Opening) needs { app.AppHost, Sys } fails { Failure } {
                 host: what.host.clone(),
                 port: what.port,
                 theme: what.theme ?? .Dark,
-            }, { board => log_ready(board, log) })?
-            .None => app.run_home(app.HomeConfig { host: what.host.clone(), port: what.port, theme: what.theme }, { board => log_ready(board, log) })?
+            }, { board => log_ready(board, log); if !notes.is_empty() { note_window(notes, pid, board.url) } })?
+            .None => app.run_home(app.HomeConfig { host: what.host.clone(), port: what.port, theme: what.theme }, { board => log_ready(board, log); if !notes.is_empty() { note_window(notes, pid, board.url) } })?
         }
     } catch { why => fail failure("$why") }
 }

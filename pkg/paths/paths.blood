@@ -1,0 +1,52 @@
+/// `std.sys.Fs.resolve`, and what Windows needs beside it.
+namespace paths
+
+/// `path` from the root, with links, `.` and `..` resolved; what does not exist yet stays as it was said.
+///
+/// On Windows one file has many names: any letter case, `CANVAS~1` for `.canvas-data`. Here it gets the one on the disk, so that two
+/// paths can be compared, and one can tell what is inside a folder.
+pub fn resolve(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let whole = std.sys.Fs.resolve(path)?
+    if std.os.target() is .Windows { on_disk(model.slashed(whole))? } else { whole }
+}
+
+priv fn on_disk(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    // A file system of a test, without drives.
+    if model.root_len(path) < 3 { return path.clone() }
+    let folder = path.clone()
+    let found = ""
+    loop {
+        if folder_on_disk(folder) is .Some(name) { found = name; break }
+        folder = model.folder_of(folder) ?? return path.clone()
+    }
+    let from = folder.len()
+    while from < path.len() && path.byte(from) == '/' { from += 1 }
+    let rest: str = path[from..].clone()
+    if rest.is_empty() { return found }
+    // The first name below a folder is a file, or nothing yet.
+    if !rest.contains("/") && (std.sys.Fs.exists(path) ?? false) { rest = file_on_disk(folder, rest) ?? fail std.sys.io(.NotFound, path) }
+    if found.ends_with("/") { "$found$rest" } else { "$found/$rest" }
+}
+
+/// How the disk writes the name of a file that is there. `.None` when only its short name was given.
+priv fn file_on_disk(folder: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(folder) catch { _ => return .Some(name.clone()) }
+    let found: Option<str> = .None
+    for entry in entries {
+        if entry.name == name { return .Some(name.clone()) }
+        if found.is_none() && std.text.lower(entry.name) == std.text.lower(name) { found = .Some(entry.name.clone()) }
+    }
+    found
+}
+
+/// The folder at `path` as Windows names it. `.None` when there is no folder.
+priv fn folder_on_disk(path: str) -> Option<str> needs { std.sys.Fs } {
+    let dir = std.sys.pal_watch_win_open_dir(path)?
+    let wide = std.sys.pal_watch_win_final_path(dir)
+    std.sys.pal_watch_win_close_dir(move dir)
+    // A folder without a name for the outside, such as a drive in memory.
+    let .Some(units) = wide else { return .Some(path.clone()) }
+    let found = model.slashed(std.sys.utf16_to_utf8(units) catch { _ => return .Some(path.clone()) })
+    // A drive letter for another machine stays one: that is how the person named it.
+    if model.root_len(found) < 3 || (found.starts_with("//") && !path.starts_with("//")) { .Some(path.clone()) } else { .Some(found) }
+}

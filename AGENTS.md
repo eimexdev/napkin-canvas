@@ -12,7 +12,7 @@ Two kinds of agent land in this repository. Pick your case first.
 A native canvas for HTML artboards. Plain `.html` files in a folder are the design; the app lays
 them out on one board and repaints a file when it is saved. It is written in
 [Blood](https://blood-lang.org), with its own HTML and CSS engine and its own drawing. One workspace
-builds one binary, `napkin`: the app for macOS and Linux, a headless server, an MCP bridge and the file commands
+builds one binary, `napkin`: the app (macOS, Linux and Windows), a headless server, an MCP bridge and the file commands
 (`shot`, `pdf`, `inspect`, `patch`). There is no browser engine and no JavaScript runtime anywhere
 in it. [ARCHITECTURE.md](ARCHITECTURE.md) has the long version.
 
@@ -25,7 +25,7 @@ Install the Blood toolchain named in `workspace.blood` (see [CONTRIBUTING.md](CO
 |---|---|
 | While editing one package | `blood check pkg/layout` and `scripts/test.sh layout` |
 | Before you say you are done | `blood check && scripts/test.sh` |
-| Build the binary | `scripts/build.sh`, which writes `target/release/napkin` |
+| Build the binary | `scripts/build.sh`, which writes `target/release/napkin`. On Windows `blood build --release pkg/napkin -o target/release/napkin.exe` |
 | Headless smoke test | `target/release/napkin shot examples/demo-deck/01-cover.html -o /tmp/cover.png` (also `pdf examples/demo-deck -o /tmp/deck.pdf` and `inspect examples/demo-deck/02-overview.html`) |
 | The Mac app bundle | `scripts/build-app.sh`, which writes `target/Napkin Canvas.app` |
 | The Linux app | `scripts/install-linux.sh`, which puts the program, a launcher entry and the icon into `~/.local` |
@@ -38,14 +38,15 @@ Install the Blood toolchain named in `workspace.blood` (see [CONTRIBUTING.md](CO
   `pkg/sk/native/shared.c` after a change to it.
 - Tests that compare with Chrome's pictures run on macOS only: the fonts are Apple's. Boxes recorded on Linux go into a page
   named `*-linux`, which macOS skips, unless they come out the same with a font the page brings itself.
-- CI (`.github/workflows/ci.yml`) runs `blood check`, the tests, the build and the smoke test on macOS
-  and on Linux. Both must pass.
+- CI (`.github/workflows/ci.yml`) runs `blood check`, the tests, the build and the smoke test on macOS,
+  on Linux and on Windows, where the tests run in four jobs beside the build. All must pass.
 
 ## Where things live
 
 | Package | Owns | Start reading at |
 |---|---|---|
 | `model` | Board data, card codes (`1A`, `1B`), placement, mentions, claims, the boards list | `types.blood`, `boards.blood` |
+| `paths` | Where a path leads, with its links followed. On Windows each name comes back as it is on the disk | `paths.blood` |
 | `src` | Parsing a file into a source map, byte-span patches, the inline text editor | `source_map.blood`, `patch.blood` |
 | `dom`, `css`, `txt`, `layout`, `vg`, `paint` | The engine: HTML, styles, text, boxes, SVG, painting | `types.blood` and `api.blood` of each |
 | `breaks`, `fonts`, `fontfiles` | Where lines may break, which font a text gets, where the system keeps its fonts | `breaks/lines.blood`, `fonts/system.blood` |
@@ -56,11 +57,12 @@ Install the Blood toolchain named in `workspace.blood` (see [CONTRIBUTING.md](CO
 | `watcher` | The debounced file watcher, and telling the app's own writes from outside edits | `lib.blood` |
 | `web`, `server` | HTTP and SSE, and every operation agents call | `routes.blood`, `collab.blood` |
 | `mcp` | The stdio MCP bridge: tool names, schemas, descriptions, the `initialize` instructions | `tools.blood`, `server.blood` |
+| `guides` | What agents read about designing on a board (`guide_get`, `napkin guide`), and which guides fit a board. Edit `text/*.md`, then run `tools/guide_files.py` | `text/start.md`, `guides.blood` |
 | `app` | The window: event loop, tabs, input, edit mode, home screen, saving, updates | `shell.blood`, `tabs.blood`, `board.blood`, `input.blood`, `home.blood`, `update.blood` |
 | `napkin` | The `napkin` binary and its subcommands | `main.blood` |
 | `gfx`, `gpu` | Drawings as plain values, and playing them on the graphics card for the window. `render/gpu_tests.blood` compares the result with `ras` | `gfx/canvas.blood`, `gpu/play.blood` |
 | `ras`, `shot`, `ot`, `pix` | Pixels on the CPU, a recording as a finished picture, font files and shaping, picture files | `ras/canvas.blood`, `shot/shot.blood`, `ot/face.blood`, `pix/photo.blood` |
-| `sk`, `mac` | What the system is asked for, and the window and the graphics card: AppKit and Metal, on Linux X11 and Vulkan | `sk/system.blood`, `mac/window.blood`, `mac/linux.blood`, `mac/native/` |
+| `sk`, `mac` | What the system is asked for, and the window and the graphics card: AppKit and Metal, on Linux X11 and Vulkan. On Windows Win32, with pixels from the CPU | `sk/system.blood`, `mac/window.blood`, `mac/linux.blood`, `mac/native.blood` (Windows), `mac/native/` |
 | `reftest` | A program that compares pages with each other | `main.blood` |
 
 Also: `examples/` (two sets that the README, the tests and CI all use), `skills/napkin-canvas/`
@@ -105,12 +107,13 @@ The README is for people who do not know the project: keep it short and put refe
 | `tools/tabs_window.py` | The tabs in a real window: keys, dragging, restarts, agents, memory, idle, pictures. Its head has the line that runs it on one of GitHub's Macs |
 | `tools/linux_window.py` | The window on Linux, driven from outside: mouse and keys that X makes, accents, clipboard, files dragged in, the folder dialog, graphics cards that fail and none at all. Brings its own Xvfb |
 | `tools/perf_images.py` | A board of 300 or 1,000 pictures in a real window, or in those of two builds: opening, frame times, memory, idle. Its head has the line that runs it on one of GitHub's Macs |
+| `tools/windows_app.py` | The commands, the server and the window on Windows, the window with real input. CI runs it. It takes the mouse and the keyboard |
 | `tools/zoom_sharp.py` | How soon a 24-megapixel photo is sharp after somebody zooms in to it, in a real window or in those of two builds. The windows stay behind the others |
 | `tools/quiet_window.py` | Whether test windows can stay behind the others on this Mac |
 | `tools/idle.py`, `scripts/probe_zoom.py` | What the program costs while nothing happens, and slow frames while zooming |
 | `scripts/stop_test.sh`, `scripts/few_threads_test.sh` | The server ends in order, and answers on a single core. CI runs both |
 | `scripts/install_linux_test.sh` | `scripts/install-linux.sh` leaves alone what it did not put there |
-| `tools/example_files.py`, `tools/gen_forms.py`, `pkg/*/tools/gen_*.py` | Write the `.blood` files that hold data. The head of each such file names its tool |
+| `tools/example_files.py`, `tools/guide_files.py`, `tools/gen_forms.py`, `pkg/*/tools/gen_*.py` | Write the `.blood` files that hold data. The head of each such file names its tool |
 
 Scripts that start Chrome do it through `tools/chrome_guard.py`, which ends Chrome when it takes too much memory.
 
@@ -124,7 +127,8 @@ An operation such as `artboard.shot` appears in five places. Change them togethe
    Every field needs a description, and the tool needs the right hints (`read_only`, `destructive`,
    `idempotent`). `napkin api OP --fields` prints from this same catalog.
 3. Tests: `pkg/server/*_tests.blood` for behaviour, `pkg/mcp/*_tests.blood` for the bridge.
-4. The `initialize` instructions in `pkg/mcp/server.blood`, if an agent should know to use it.
+4. The `initialize` instructions in `pkg/mcp/server.blood`, if an agent should know to use it in every session: they stay
+   under 2,048 bytes, as does each description. What it needs only for some work goes into a guide (`pkg/guides/text`).
 5. Docs: the tool tables in `docs/MCP.md`, `skills/napkin-canvas/SKILL.md`, and the operation list in
    `ARCHITECTURE.md`. The README's [For agents](README.md#for-agents) says how many tools there are.
 
@@ -151,6 +155,7 @@ HOME=$S NAPKIN_HOME=$S/.napkin NAPKIN_QA_SOCK=$S/qa.sock target/release/napkin o
 
 `NAPKIN_QA_SOCK` turns on a local socket for testing (`pkg/app/qa.blood`). It answers only the user
 the app runs as. Each connection takes one JSON command and answers with the state of the screen after the next frame.
+On Windows the file it names says `PORT KEY`: connect to that port on `127.0.0.1` and send the key on a line of its own first.
 The commands are `state`, `redraw`, `move`, `click`, `double_click`, `drag`, `wheel`, `click_hud`
 (by control id), `element_rect`, `shortcut`, `editor_key`, `ime_commit`, `quit`, and on the home screen
 `open_folder`. `real_key` and `real_mouse` post events to the program itself, which then go the way of real ones: on a Mac from AppKit on, on Linux from the queue behind X. The `state` answer includes `window_id`, so a picture of the window is
@@ -168,8 +173,13 @@ socket are not a real mouse: say so when you report what you tested.
 
 - **Tests must not depend on the fonts installed.** One that asks a generic family or a system font for letters beyond Latin sees other
   glyphs, or none, on the next machine. Give it a small font of its own (`pkg/txt/testdata`).
+- **Ctrl is Cmd outside of macOS.** There `mac` reports it as `meta`, so a shortcut is written once. `control` is never held on Linux.
 - **Files made for others to read.** `std.sys.Fs.write` makes files only their owner can read. For what a person or another program reads, use
   `std.sys.Fs.write_durable(path, bytes, .Stable)` or `write_atomic`.
+- **Paths have slashes, on Windows too.** What comes in from outside goes through `model.slashed`, and `paths.resolve` gives the one name of a file
+  (never `std.sys.Fs.resolve`). Join with `model.path_from`, ask `model.is_absolute`, not `starts_with("/")`, and take the folder with
+  `model.folder_of`: `std.path.parent("C:/a")` is `C:`, which is another place. A path that a page or a board names is opened only after
+  `model.may_open`: on Windows `//host/x` sends that host the person's name and password hash, and `con` waits for the keyboard.
 - **Names of source files.** `blood build` leaves out `*_test.blood`, `*_tests.blood`, `*_spec.blood` and `tests.blood`, though `blood check` reads
   them. Only tests belong there.
 - **`priv fn Type.method` is private to its file, `priv fn free_function` to its package.** Leave `priv` off a method that a sibling file calls.

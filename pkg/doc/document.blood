@@ -51,6 +51,8 @@ pub struct ArtboardDoc {
     priv net: FileNet
     /// URL relative links resolve against; empty without one.
     priv base: str
+    /// The same before the page's own `<base>`.
+    priv given: str = ""
     priv sheets: Vec<css.Sheet>
     priv imports: Map<str, str>
     priv web: Vec<txt.WebFace>
@@ -108,7 +110,7 @@ needs { sk.Lib, std.sys.Fs } fails { HtmlError } {
     let base = ""
     if base_dir is .Some(dir) {
         let real = canonicalize(dir)?
-        if !real.starts_with("/") { fail HtmlError.InvalidBasePath(real) }
+        if !model.is_absolute(real) { fail HtmlError.InvalidBasePath(real) }
         base = url_of_path(real)
         if !base.ends_with("/") { base.push("/") }
     }
@@ -118,16 +120,17 @@ needs { sk.Lib, std.sys.Fs } fails { HtmlError } {
 
 priv fn from_canonical(mut e: Engine, move path: str, move html: str, move revision: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc
 needs { sk.Lib, std.sys.Fs } fails { HtmlError } {
-    if !path.starts_with("/") { fail HtmlError.InvalidBasePath(path) }
+    if !model.is_absolute(path) { fail HtmlError.InvalidBasePath(path) }
     let base = url_of_path(path)
     ArtboardDoc.build(mut e, .Some(path), move html, move revision, move base, viewport, scale)
 }
 
 fn ArtboardDoc.build(mut e: Engine, move path: Option<str>, move html: str, move revision: str, move base: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc
 needs { sk.Lib, std.sys.Fs } {
-    let d = ArtboardDoc.blank(mut e, dom.parse(html), base, viewport, scale)
+    let d = ArtboardDoc.blank(mut e, dom.parse(html), base, path_of_url(base) ?? "", viewport, scale)
     d.folder = e.folder_for(path, base)
     d.path = path
+    d.given = base
     d.source_map = src.SourceMap.parse(html)
     d.html = html
     d.revision = revision
@@ -136,8 +139,8 @@ needs { sk.Lib, std.sys.Fs } {
     d
 }
 
-/// A document with nothing loaded yet.
-fn ArtboardDoc.blank(mut e: Engine, move tree: dom.Tree, base: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc {
+/// A document with nothing loaded yet. `near` is where it is, which `<base>` does not change.
+fn ArtboardDoc.blank(mut e: Engine, move tree: dom.Tree, base: str, near: str, viewport: [u32; 2], scale: f32) -> ArtboardDoc {
     e.docs += 1
     vg.settle(mut tree)
     ArtboardDoc {
@@ -152,7 +155,7 @@ fn ArtboardDoc.blank(mut e: Engine, move tree: dom.Tree, base: str, viewport: [u
         styles: css.Styles { entries: [], all: [], svg: [], calcs: [], matrices: [], urls: [] },
         layout: layout.Layout { boxes: [], text: [], of_node: [], width: 0.0, height: 0.0 },
         assets: vg.Assets { base: base.clone() },
-        net: FileNet {},
+        net: FileNet { near: near.clone() },
         base: base.clone(),
         sheets: [],
         imports: Map.new(),
@@ -177,7 +180,7 @@ fn ArtboardDoc.refill(mut d: ArtboardDoc, mut e: Engine) needs { sk.Lib, std.sys
     let above: Vec<str> = [d.base_of_file()]
     d.fill_frames(mut e, mut room, above)
 }
-fn ArtboardDoc.base_of_file(d: ArtboardDoc) -> str { if d.path is .Some(p) { url_of_path(p) } else { d.base.clone() } }
+fn ArtboardDoc.base_of_file(d: ArtboardDoc) -> str { if d.path is .Some(p) { url_of_path(p) } else { d.given.clone() } }
 
 /// Gives back the images it holds.
 pub fn ArtboardDoc.free(move d: ArtboardDoc) needs { sk.Lib } { d.free_all() }
@@ -191,7 +194,7 @@ priv fn free_images(a: Vec<sk.Image>) needs { sk.Lib } { for i in a { i.free() }
 /// Builds the document again from `html`, reading linked stylesheets and assets from disk.
 pub fn ArtboardDoc.reload_html(mut d: ArtboardDoc, mut e: Engine, move html: str) needs { sk.Lib, std.sys.Fs } {
     let revision = content_revision(html)
-    let fresh = ArtboardDoc.build(mut e, d.path.clone(), move html, move revision, d.base.clone(), d.viewport, d.scale)
+    let fresh = ArtboardDoc.build(mut e, d.path.clone(), move html, move revision, d.given.clone(), d.viewport, d.scale)
     d.free_all()
     d = move fresh
 }
@@ -225,7 +228,7 @@ pub fn ArtboardDoc.reload_assets(mut d: ArtboardDoc, mut e: Engine) needs { sk.L
 
 /// Whether the document loaded `path` (compared after canonicalisation).
 pub fn ArtboardDoc.depends_on(d: ArtboardDoc, path: str) -> bool needs { std.sys.Fs } {
-    let real: str = std.sys.Fs.resolve(path) catch { _ => path.clone() }
+    let real: str = paths.resolve(path) catch { _ => path.clone() }
     d.loaded_assets.contains(real)
 }
 
@@ -368,7 +371,7 @@ priv fn validate_viewport(viewport: [u32; 2], scale: f32) fails { HtmlError } {
 }
 
 priv fn canonicalize(path: str) -> str needs { std.sys.Fs } fails { HtmlError } {
-    std.sys.Fs.resolve(path) catch { e => fail HtmlError.Io { path: path.clone(), source: e } }
+    paths.resolve(path) catch { e => fail HtmlError.Io { path: path.clone(), source: e } }
 }
 
 priv fn read_html(path: str) -> str needs { std.sys.Fs } fails { HtmlError } {

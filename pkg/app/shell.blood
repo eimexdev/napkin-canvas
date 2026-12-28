@@ -381,7 +381,7 @@ fn Screens.on_event(mut s: Screens, event: mac.Event, qa: Qa) -> bool needs { Ap
             let name = shortcut_key(key.logical_key, key.physical_key)
             let held = s.modifiers()
             // On a Mac this one is in the menu
-            if std.os.target() is .Linux && name == "q" && key.state == .Pressed && held.meta && !held.shift && !held.alt && !held.control { return true }
+            if !(std.os.target() is .MacOs) && name == "q" && key.state == .Pressed && held.meta && !held.shift && !held.alt && !held.control { return true }
             if key.state != .Pressed || !s.on_shortcut(name, held, key.repeat) { s.pass_on(event) }
         }
         .Focused(false) => {
@@ -443,7 +443,7 @@ fn Screens.follow_up(mut s: Screens) needs { AppServices } {
 /// Opens what the system handed over: dropped on the Dock icon, or `Open With`.
 fn Screens.open_from_system(mut s: Screens, paths: [str]) needs { AppServices } {
     for path in paths {
-        s.home.open_folder(if is_file(path) { std.path.parent(path) ?? path.clone() } else { path.clone() })
+        s.home.open_folder(if is_file(path) { model.folder_of(path) ?? path.clone() } else { path.clone() })
         if s.home.request.take() is .Some(.Open(record)) { s.open_board(record, .None) } else if s.home.toast.take() is .Some(why) { s.tell(why.text) }
     }
 }
@@ -505,8 +505,8 @@ fn Screens.modifiers(s: Screens) -> mac.ModifiersState { if s.showing == .Board 
 /// The shortcuts that mean the same wherever the person is in the window. Returns whether `key` was
 /// one.
 fn Screens.on_shortcut(mut s: Screens, key: str, held: mac.ModifiersState, again: bool) -> bool needs { AppServices } {
-    // On Linux the Ctrl key is `meta`, as in every other shortcut
-    let control = held.control && !held.meta || std.os.target() is .Linux && held.meta && !held.control
+    // Elsewhere than on a Mac the Ctrl key is `meta`, as in every other shortcut
+    let control = held.control && !held.meta || !(std.os.target() is .MacOs) && held.meta && !held.control
     if key == "Tab" && control && !held.alt {
         s.step_tab(!held.shift)
         return true

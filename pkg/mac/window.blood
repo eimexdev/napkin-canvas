@@ -10,7 +10,7 @@ pub enum Error {
     NotMainThread,
     NoMetal,
     AlreadyOpen,
-    /// Linux: no X11 display, or none with true colour and the X Input Extension 2.
+    /// Linux and Windows: no X11 display, or none with true colour and the X Input Extension 2.
     NoDisplay,
     /// Linux: libX11 or libXi is not installed.
     NoLibraries,
@@ -64,14 +64,17 @@ pub struct Metrics {
 }
 
 // Each function asks for itself which system it is on: that is what lets the linker leave out all that is behind the
-// other one. On Linux that is X11, in `linux.blood`. Without a window everything but `open` does nothing.
+// others. On Linux that is X11, in `linux.blood`, and on Windows Win32, in `native.blood`. Without a window everything but `open` does nothing.
 
 /// Starts the app (menu, Dock, delegate) and opens its window.
 pub fn open(config: WindowConfig) needs { Sys } fails { Error } {
-    if std.os.target() is .MacOs { open_window(config)? } else { open_linux(config)? }
+    if std.os.target() is .MacOs { open_window(config)? } else if std.os.target() is .Windows { open_native(config)? } else { open_linux(config)? }
 }
 
-pub fn close() needs { Sys } { if std.os.target() is .MacOs { close_window() } else { Win.close() } }
+/// Whether somebody opened this program from the desktop of Windows, and not in a terminal.
+pub fn from_desktop() -> bool needs { Sys } { if std.os.target() is .Windows { Kit.nw_alone() != 0 } else { false } }
+
+pub fn close() needs { Sys } { if std.os.target() is .MacOs { close_window() } else if std.os.target() is .Windows { Kit.nw_close() } else { Win.close() } }
 
 /// The next thing that happened, waiting up to `timeout_ns` for it (0 only looks). This is where
 /// the app's run loop runs, so it must be called for the window to work at all.
@@ -79,7 +82,7 @@ pub fn close() needs { Sys } { if std.os.target() is .MacOs { close_window() } e
 /// A program that draws from a live handler must not be holding its state when it calls this:
 /// the handler takes it.
 pub fn next_event(timeout_ns: u64) -> Option<Event> needs { Sys } {
-    if std.os.target() is .MacOs { poll(timeout_ns) } else { next_linux(timeout_ns) }
+    if std.os.target() is .MacOs { poll(timeout_ns) } else if std.os.target() is .Windows { poll_native(timeout_ns) } else { next_linux(timeout_ns) }
 }
 
 /// `handler` is called while AppKit holds the thread in a loop of its own (dragging the window's
@@ -87,11 +90,12 @@ pub fn next_event(timeout_ns: u64) -> Option<Event> needs { Sys } {
 /// `next_event(0)` (only sizes, redraws and wake-ups arrive there) and draws. It must be a
 /// `@c_fn`, so it may only need `extern service`s.
 pub fn set_live_handler(handler: std.ffi.CFn<fn(u64) -> ()>, ctx: u64) needs { Sys } {
-    if std.os.target() is .MacOs { with_shell({ s => s.live = .Some((handler, ctx)) }) }
+    if std.os.target() is .MacOs { with_shell({ s => s.live = .Some((handler, ctx)) }) } else if std.os.target() is .Windows { Kit.nw_live(handler, ctx) }
 }
 
 pub fn surface_size() -> Metrics needs { Sys } {
     if std.os.target() is .MacOs { return metrics() }
+    if std.os.target() is .Windows { return Kit.nw_metrics() }
     let (width, height): (u32, u32) = (0, 0)
     let scale = Win.metrics(mut width, mut height)
     Metrics { width, height, scale }
@@ -105,11 +109,12 @@ pub fn window_id() -> u64 needs { Sys } {
         if the_window() is .Some(w) { return Kit.i64_of(w, sel(c"windowNumber")).to_u64() }
         return 0
     }
-    Win.id()
+    if std.os.target() is .Windows { Kit.nw_id() } else { Win.id() }
 }
 
 pub fn set_title(title: str) needs { Sys } {
     if std.os.target() is .Linux { Win.title(std.bytes.of_str(title), title.len()) }
+    if std.os.target() is .Windows { let _ = with_c(title, { t => Kit.nw_title(t); 0 }) }
     if std.os.target() is .MacOs {
         let Some(window) = the_window() else { return }
         let pool = Kit.pool_push()
@@ -121,6 +126,7 @@ pub fn set_title(title: str) needs { Sys } {
 /// Whether what the system draws of the window, and its panels, is dark or light.
 pub fn set_theme(theme: Theme) needs { Sys } {
     if std.os.target() is .Linux { Win.theme(if theme == .Dark { 1 } else { 0 }) }
+    if std.os.target() is .Windows { Kit.nw_theme(if theme == .Dark { 1 } else { 0 }) }
     if std.os.target() is .MacOs {
         let Some(window) = the_window() else { return }
         let pool = Kit.pool_push()
@@ -148,10 +154,11 @@ pub fn set_title_bar(height: f64, taken: [(f64, f64, f64, f64)]) needs { Sys } {
 }
 
 /// Brings the app and its window to the front.
-pub fn focus_window() needs { Sys } { if std.os.target() is .MacOs { focus() } else { Win.focus() } }
+pub fn focus_window() needs { Sys } { if std.os.target() is .MacOs { focus() } else if std.os.target() is .Windows { Kit.nw_focus() } else { Win.focus() } }
 
 pub fn set_fullscreen(on: bool) needs { Sys } {
     if std.os.target() is .Linux { Win.full(if on { 1 } else { 0 }) }
+    if std.os.target() is .Windows { Kit.nw_fullscreen(if on { 1 } else { 0 }) }
     if std.os.target() is .MacOs {
         let Some(window) = the_window() else { return }
         if on != is_fullscreen() { Kit.send_opt(window, sel(c"toggleFullScreen:"), .None) }
@@ -164,10 +171,14 @@ pub fn is_fullscreen() -> bool needs { Sys } {
         if the_window() is .Some(w) { return (Kit.u64_of(w, sel(c"styleMask")) & fullscreen) != 0 }
         return false
     }
-    Win.is_full() != 0
+    if std.os.target() is .Windows { Kit.nw_is_fullscreen() != 0 } else { Win.is_full() != 0 }
 }
 
-pub fn system_theme() -> Theme needs { Sys } { if std.os.target() is .MacOs { theme_now() } else if Win.system_dark() { .Dark } else { .Light } }
+pub fn system_theme() -> Theme needs { Sys } {
+    if std.os.target() is .MacOs { return theme_now() }
+    let dark = if std.os.target() is .Windows { Kit.nw_system_dark() != 0 } else { Win.system_dark() }
+    if dark { .Dark } else { .Light }
+}
 
 fn theme_now() -> Theme needs { Sys } {
     let (window, started) = with_shell({ s => (s.window, s.started) })
@@ -189,6 +200,7 @@ fn theme_now() -> Theme needs { Sys } {
 /// `Ime` events and the Character Viewer can insert.
 pub fn set_ime_allowed(allowed: bool) needs { Sys } {
     if std.os.target() is .Linux { Win.ime(if allowed { 1 } else { 0 }) }
+    if std.os.target() is .Windows { Kit.nw_ime(if allowed { 1 } else { 0 }) }
     if std.os.target() is .MacOs {
         let (view, was, marked) = with_shell({ s => (s.view, s.ime_allowed, s.marked) })
         let Some(v) = view else { return }
@@ -210,6 +222,7 @@ pub fn set_ime_allowed(allowed: bool) needs { Sys } {
 /// Where the text being typed is, so the candidate window can sit under it. In points.
 pub fn set_ime_cursor_area(x: f64, y: f64, width: f64, height: f64) needs { Sys } {
     if std.os.target() is .Linux { Win.ime_spot(x, y + height) }
+    if std.os.target() is .Windows { Kit.nw_ime_at(x, y, width, height) }
     if std.os.target() is .MacOs {
         let Some(view) = with_shell({ s =>
             if s.view is .Some(_) { s.ime_rect = Rect { origin: Point { x, y }, size: Size { width, height } } }
@@ -227,12 +240,13 @@ pub fn set_ime_cursor_area(x: f64, y: f64, width: f64, height: f64) needs { Sys 
 
 /// `id<MTLDevice>`, `id<MTLCommandQueue>` and `CAMetalLayer *`, valid until `close()`. On Linux those of
 /// `native/vulkan.c`, without a layer; they are others after a `next_drawable()` that found the graphics card gone.
+/// Windows has none: the CPU draws.
 pub fn metal_device() -> u64 needs { Sys } {
-    if std.os.target() is .MacOs { handle_of(with_shell({ s => s.device })) } else { Win.device() }
+    if std.os.target() is .MacOs { handle_of(with_shell({ s => s.device })) } else if std.os.target() is .Windows { 0 } else { Win.device() }
 }
 
 pub fn metal_queue() -> u64 needs { Sys } {
-    if std.os.target() is .MacOs { handle_of(with_shell({ s => s.commands })) } else { Win.queue() }
+    if std.os.target() is .MacOs { handle_of(with_shell({ s => s.commands })) } else if std.os.target() is .Windows { 0 } else { Win.queue() }
 }
 
 pub fn metal_layer() -> u64 needs { Sys } {
@@ -246,7 +260,8 @@ priv fn handle_of(o: Option<Obj>) -> u64 {
     }
 }
 
-/// The `id<MTLTexture>` of the next frame and its size in pixels.
+/// The `id<MTLTexture>` of the next frame and its size in pixels. On Windows the texture is 0, and `present_pixels` shows
+/// the frame.
 @derive(Copy)
 pub struct Drawable {
     pub texture: u64,
@@ -258,6 +273,10 @@ pub struct Drawable {
 /// one must be followed by `present()` or `discard_drawable()`.
 pub fn next_drawable() -> Option<Drawable> needs { Sys } {
     if std.os.target() is .MacOs { return take_drawable() }
+    if std.os.target() is .Windows {
+        let m = Kit.nw_metrics()
+        return if m.width == 0 || m.height == 0 { .None } else { .Some(Drawable { texture: 0, width: m.width, height: m.height }) }
+    }
     let (width, height): (u32, u32) = (0, 0)
     let texture = Win.next_frame(mut width, mut height)
     if texture == 0 { .None } else { .Some(Drawable { texture, width, height }) }
@@ -340,13 +359,15 @@ fn clipboard() -> Obj needs { Sys } {
     }
 }
 
-/// For tests: a clipboard of their own, so that the person's is left alone.
+/// For tests: a clipboard of their own, so that the person's is left alone. Not on Windows.
 pub fn use_pasteboard(name: str) needs { Sys } {
-    if std.os.target() is .MacOs { with_shell { s => s.pasteboard = .Some(name.clone()) } } else { Win.use_clipboard(std.bytes.of_str("$name\0")) }
+    if std.os.target() is .Linux { Win.use_clipboard(std.bytes.of_str("$name\0")) }
+    if std.os.target() is .MacOs { with_shell { s => s.pasteboard = .Some(name.clone()) } }
 }
 
 pub fn set_clipboard(text: str) -> bool needs { Sys } {
     if std.os.target() is .Linux { return copy_linux(CLIP_TEXT, std.bytes.of_str(text), "") }
+    if std.os.target() is .Windows { return native_copy(NW_TEXT, std.bytes.of_str(text).view_of(), true) }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let board = clipboard()
@@ -362,6 +383,7 @@ pub fn set_clipboard(text: str) -> bool needs { Sys } {
 
 pub fn clipboard_text() -> Option<str> needs { Sys } {
     if std.os.target() is .Linux { return pasted_text(CLIP_TEXT) }
+    if std.os.target() is .Windows { return native_paste_text(NW_TEXT) }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let found = Kit.find_obj(clipboard(), sel(c"stringForType:"), constant(Kit.type_string()))
@@ -379,6 +401,11 @@ priv const CARDS_KIND: str = "io.github.rassul-red.napkin-canvas.cards"
 /// is nothing when it is empty. Whatever is copied next, here or elsewhere, takes both away.
 pub fn set_clipboard_napkin(payload: str, fallback_text: str) -> bool needs { Sys } {
     if std.os.target() is .Linux { return copy_linux(CLIP_CARDS, std.bytes.of_str(payload), fallback_text) }
+    if std.os.target() is .Windows {
+        let done = native_copy(NW_CARDS, std.bytes.of_str(payload).view_of(), true)
+        if done && !fallback_text.is_empty() { done = native_copy(NW_TEXT, std.bytes.of_str(fallback_text).view_of(), false) }
+        return done
+    }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let board = clipboard()
@@ -396,6 +423,7 @@ pub fn set_clipboard_napkin(payload: str, fallback_text: str) -> bool needs { Sy
 /// The cards on the clipboard, while they are the last thing copied.
 pub fn clipboard_napkin() -> Option<str> needs { Sys } {
     if std.os.target() is .Linux { return pasted_text(CLIP_CARDS) }
+    if std.os.target() is .Windows { return native_paste_text(NW_CARDS) }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let found = Kit.find_obj(clipboard(), sel(c"stringForType:"), ns(CARDS_KIND))
@@ -410,6 +438,7 @@ pub fn clipboard_napkin() -> Option<str> needs { Sys } {
 pub fn clipboard_files() -> Vec<str> needs { Sys } {
     let out: Vec<str> = []
     if std.os.target() is .Linux { if pasted(CLIP_FILES, 0) is .Ok(.Some(paths)) { return split_paths(paths) } }
+    if std.os.target() is .Windows { if native_paste(NW_FILES, 1 << 20) is .Some(list) { return split_paths(list.view_of()) } }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         out = files_on(clipboard())
@@ -451,6 +480,11 @@ pub fn clipboard_picture(most: u64) -> ClipboardPicture needs { Sys } {
             .Err(_) => out = .TooLarge
         }
     }
+    if std.os.target() is .Windows {
+        let n = Kit.nw_paste(NW_PNG, most)
+        if n == TOO_MUCH { return .TooLarge }
+        if n > 0 { out = .Png(native_text(n)) }
+    }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let png = Kit.find_obj(clipboard(), sel(c"dataForType:"), ns("public.png"))
@@ -484,6 +518,7 @@ pub fn clipboard_picture(most: u64) -> ClipboardPicture needs { Sys } {
 /// Copies a picture. `png` has the bytes of a PNG file.
 pub fn set_clipboard_png(png: [u8]) -> bool needs { Sys } {
     if std.os.target() is .Linux { return copy_linux(CLIP_PNG, png, "") }
+    if std.os.target() is .Windows { return native_copy(NW_PNG, png, true) }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let board = clipboard()
@@ -506,6 +541,11 @@ pub fn local_time() -> Option<str> needs { Sys } {
         let n = Win.local_time(mut said.slice_mut(0, 32), 32)
         return if n == 0 { .None } else { .Some(std.bytes.Bytes.into_str_lossy(std.bytes.Bytes.from_vec(std.bytes.Bytes.into_vec(move said)[0..n].to_vec()))) }
     }
+    if std.os.target() is .Windows {
+        let out = std.bytes.Bytes.zeroed(32)
+        let n = Kit.nw_local_time(mut out.slice_mut(0, 32))
+        return if n == 0 { .None } else { .Some(std.text.from_utf8_lossy(out.view_of()[0..n])) }
+    }
     if std.os.target() is .MacOs {
         let pool = Kit.pool_push()
         let format = pooled(move Kit.own(Kit.ns_date_formatter(), sel(c"new")))
@@ -524,6 +564,12 @@ pub fn local_time() -> Option<str> needs { Sys } {
 /// A sheet on the window for choosing a folder. The answer arrives as `DialogClosed` with the
 /// returned token. `None` when a panel is already up.
 pub fn pick_folder(title: str, start_dir: str) -> Option<u64> needs { Sys } {
+    if std.os.target() is .Windows {
+        return match with_c(title, { t => with_c(start_dir, { d => Kit.nw_pick_folder(t, d) }) }) {
+            0 => .None
+            token => .Some(token)
+        }
+    }
     if std.os.target() is .MacOs { ask_folder(title, start_dir) } else { ask_portal(false, title, start_dir, "") }
 }
 

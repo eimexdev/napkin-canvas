@@ -74,6 +74,17 @@ test "Option+drag leaves the cards where they are and moves copies, which Esc ta
         v.on_pointer_released(mut ui, pt(230.0, 900.0))
         assert v.board == start && v.sync.saves == 0
 
+        // Somebody writes to the copy while it is dragged: Esc leaves that file.
+        v.on_pointer_pressed(mut ui, pt(200.0, 200.0))
+        v.on_pointer_moved(mut ui, pt(230.0, 900.0))
+        let theirs = "<!doctype html><title>Theirs</title>"
+        std.sys.Fs.write_durable(copy, std.bytes.of_str(theirs), .Stable)?
+        v.on_shortcut(mut ui, "Escape", false, false, true)
+        assert v.board == start && v.copy_files.is_empty()
+        assert std.text.from_utf8_lossy(std.sys.Fs.read(copy)?) == theirs
+        v.on_pointer_released(mut ui, pt(230.0, 900.0))
+        std.sys.Fs.remove(copy)?
+
         v.on_pointer_pressed(mut ui, pt(300.0, 100.0))
         v.on_pointer_moved(mut ui, pt(320.0, 500.0))
         v.on_pointer_moved(mut ui, pt(330.0, 800.0))

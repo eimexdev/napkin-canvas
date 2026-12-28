@@ -29,6 +29,12 @@ priv fn found(path: str) -> Option<fonts.Found> needs { std.sys.Fs } {
 
 /// The folders fonts are in: everybody's, and the ones this user or a fontconfig file adds.
 pub fn font_dirs() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    if std.os.target() is .Windows {
+        let dirs: Vec<str> = if std.sys.Env.var("SYSTEMROOT") is .Some(root) { ["${root.replace("\\", "/")}/Fonts"] } else { fonts.common_dirs() }
+        // Those that somebody put in without being an administrator.
+        if std.sys.Env.var("LOCALAPPDATA") is .Some(own) { dirs.push("${own.replace("\\", "/")}/Microsoft/Windows/Fonts") }
+        return dirs
+    }
     let home = std.sys.Env.var("HOME") ?? ""
     let out = fonts.common_dirs()
     if std.os.target() is .MacOs {

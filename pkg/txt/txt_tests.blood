@@ -378,8 +378,11 @@ test "room between letters comes after a vowel sign, not before it" {
 
 test "small capitals of all letters are not kerned where the case changes" {
     provide { sk.Lib, std.sys.SystemFs } {
+        // A font of the test's own: the Arial of Windows has small capitals.
         let f = own_fonts()
-        let s = sheet(["family=Liberation Sans|Arial;size=50", "family=Liberation Sans|Arial;size=35"])
+        let bytes = std.sys.Fs.read("pkg/txt/testdata/kerned.ttf") catch { _ => [] }
+        f.add_web(f.open_face(bytes), css.FontFace { family: "Kerned", sources: [], weight_min: 400.0, weight_max: 400.0 })
+        let s = sheet(["family=Kerned;size=50", "family=Kerned;size=35"])
         s.all[0].text.caps = .AllSmall
         let small = line(mut f, s, 1, "T").width + line(mut f, s, 1, "A").width
         // The font does kern the two.

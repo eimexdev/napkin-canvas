@@ -51,6 +51,7 @@ enum Play {
     TwoBoards
     ClosedBoard
     BackBoard
+    Guides
 }
 
 fn Play.act(p: Play, h: Harness, s: CanvasServer) needs { PlayServices } fails { Trouble } {
@@ -84,6 +85,7 @@ fn Play.act(p: Play, h: Harness, s: CanvasServer) needs { PlayServices } fails {
         .TwoBoards => play_two_boards(h, s)?
         .ClosedBoard => play_closed_board(h, s)?
         .BackBoard => play_back_board(h, s)?
+        .Guides => play_guides(h)?
     }
 }
 
@@ -122,6 +124,10 @@ fn set_mode(path: str, mode: u32) needs { std.sys.Process } fails { Trouble } {
     let cmd = std.sys.command("/bin/chmod")
     cmd.args.push(if mode == 0 { "000" } else if mode == 0o600 { "600" } else { "644" })
     cmd.args.push(path.clone())
+    if std.os.target() is .Windows {
+        cmd = std.sys.command("icacls.exe")
+        cmd.args = if mode == 0 { [path.clone(), "/deny", "*S-1-1-0:(RD)"] } else { [path.clone(), "/remove:d", "*S-1-1-0"] }
+    }
     let done: Option<std.sys.Output> = try std.sys.Process.run(cmd)
     if done is .None { fail Trouble { what: "cannot chmod $path" } }
 }

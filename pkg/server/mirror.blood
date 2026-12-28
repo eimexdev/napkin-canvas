@@ -6,17 +6,20 @@ namespace server
 /// and relative deck order; new files that are not excluded are put at their natural place among
 /// them, and every artboard's `order` is then written again as `1..=N`. Without new files no
 /// `order` changes.
-priv fn sync_workspace(store: model.Store, project: str, discovered: Vec<watcher.DiscoveredArtboard>) -> Vec<model.Card>
+///
+/// `written` are pages this program has just written. Who wrote a new one puts its card on the board, and may not have saved that yet.
+priv fn sync_workspace(store: model.Store, project: str, discovered: Vec<watcher.DiscoveredArtboard>, written: Set<str>) -> Vec<model.Card>
 needs { std.sys.Fs, std.sys.Clock, std.sys.Random, model.StoreListener } fails { model.ModelError } {
     if discovered.is_empty() { return [] }
-    store.transact(project) { mut board => mirror(mut board, discovered) }?
+    store.transact(project) { mut board => mirror(mut board, discovered, written) }?
 }
 
-priv fn mirror(mut board: model.Board, discovered: Vec<watcher.DiscoveredArtboard>) -> Vec<model.Card> needs { std.sys.Random } {
+priv fn mirror(mut board: model.Board, discovered: Vec<watcher.DiscoveredArtboard>, written: Set<str>) -> Vec<model.Card> needs { std.sys.Random } {
     let known: Set<str> = Set.new()
     for card in board.cards { if card.kind is .Artboard && card.html_path is .Some(path) { let _ = known.insert(path.clone()) } }
     let entries: Vec<model.ArtboardEntry> = []
     for artboard in discovered {
+        if !known.contains(artboard.path) && written.contains(artboard.path) { continue }
         let entry = model.ArtboardEntry.new(artboard.path)
         entry.title = .Some(artboard.title.clone())
         if !known.contains(artboard.path) { entry.viewport = .Some(artboard.viewport) }
@@ -115,6 +118,15 @@ needs { std.sys.Fs, std.sys.Clock, model.StoreListener } {
     out
 }
 
+/// Whether a card in any project shows the page at `path`.
+fn AppState.shows_page(s: AppState, path: str) -> bool needs { std.sys.Fs } {
+    for project in s.known_projects() {
+        let Result.Ok(board) = try s.board(project) else { continue }
+        if board.cards.any({ c => c.kind is .Artboard && c.html_path == .Some(path.clone()) }) { return true }
+    }
+    false
+}
+
 priv fn stamp_cards(mut board: model.Board, path: str, revision: Option<str>) -> Vec<model.Card> {
     let hit: Vec<model.Card> = []
     for i in 0..board.cards.len() {
@@ -144,6 +156,12 @@ fn AppState.artboard_written(s: AppState, path: str, revision: str) needs { std.
     s.publish_reloads(s.refresh_cards(path, .Some(revision.clone())))
 }
 
+priv fn just_written(found: Vec<watcher.DiscoveredArtboard>, guard: watcher.SelfWriteGuard) -> Set<str> needs { std.sys.Fs, std.sys.Clock } {
+    let out: Set<str> = Set.new()
+    for artboard in found { if guard.is_self_write(artboard.path, artboard.revision) { let _ = out.insert(artboard.path.clone()) } }
+    out
+}
+
 fn AppState.handle_watch_event(s: AppState, event: watcher.WatchEvent)
 needs { std.sys.Fs, std.sys.Clock, std.sys.Random, model.StoreListener } {
     match event {
@@ -154,7 +172,8 @@ needs { std.sys.Fs, std.sys.Clock, std.sys.Random, model.StoreListener } {
         .ArtboardAdded { artboard } => {
             s.worker.invalidate(artboard.path)
             // A board that cannot be saved now is mirrored again on the next arrival.
-            let _: Option<Vec<model.Card>> = try sync_workspace(s.store, s.config.default_project, s.discovered_artboards())
+            let found = s.discovered_artboards()
+            let _: Option<Vec<model.Card>> = try sync_workspace(s.store, s.config.default_project, found, just_written(found, s.guard))
         }
         // The card stays (the file may come back); its document goes.
         .ArtboardRemoved { path } => s.worker.invalidate(path)

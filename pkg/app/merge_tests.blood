@@ -202,3 +202,37 @@ test "an agent's edit that lands with the person's save of the same card reaches
         assert s.merge(shown, .Some((3, both.clone())), Landed { saves: 1, seq: 2 }) == both
     }
 }
+
+priv fn coded(id: str, code: str) -> model.Card needs { std.sys.Random } {
+    let card = note_at(id, 0.0)
+    card.code = .Some(code.clone())
+    card
+}
+
+priv fn codes_of(b: model.Board) -> str {
+    let out: Vec<str> = []
+    for c in b.cards { out.push("${c.id}=${c.code ?? "-"}") }
+    std.text.join(out, " ")
+}
+
+test "a card added here gets another code when a card on the disk has its code already" {
+    provide { std.sys.Host } {
+        let base = model.Board { cards: [coded("a", "1A")] }
+        let local = model.Board { cards: [coded("a", "1A"), coded("copy", "2A"), coded("copy2", "2B")] }
+        let disk = model.Board { cards: [coded("a", "1A"), coded("page", "2a")] }
+        let merged = merge_board(base, local, disk)
+        assert codes_of(merged) == "a=1A copy=3A copy2=2B page=2a"
+
+        // The window, which still has the old code, takes the one that was saved.
+        assert codes_of(merge_board(base, local, merged)) == "a=1A copy=3A copy2=2B page=2a"
+        assert codes_of(merge_board(local, local, merged)) == "a=1A copy=3A copy2=2B page=2a"
+
+        // Two cards that share a code on the disk are not this merge's doing.
+        let twins = model.Board { cards: [coded("a", "1A"), coded("b", "1A")] }
+        assert merge_board(twins, twins, twins) == twins
+        // What an agent deleted while the person moved it comes back, and its code may be in use again.
+        let moved = model.Board { cards: [coded("a", "1A")] }
+        moved.cards[0].x = 50.0
+        assert codes_of(merge_board(base, moved, model.Board { cards: [coded("new", "1A")] })) == "a=2A new=1A"
+    }
+}

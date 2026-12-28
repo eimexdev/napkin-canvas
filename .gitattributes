@@ -1,0 +1,2 @@
+# The tests compare bytes, and pages are kept as they are: no line end is changed on Windows.
+* -text

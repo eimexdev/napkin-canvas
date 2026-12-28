@@ -39,7 +39,7 @@ fn BoardView.paste_anything(mut v: BoardView, mut ui: render.Ui) needs { AppServ
 fn BoardView.paste_cards(mut v: BoardView, copied: ClipboardCards) needs { AppServices } {
     let at = v.paste_point()
     let before = v.board.clone()
-    let outcome = match move paste_clipboard_cards(mut v.board, v.folder, v.home, copied, .Center(at)) {
+    let outcome = match move paste_clipboard_cards(mut v.board, v.folder, v.home, copied, .Center(at), v.manager.guard) {
         .Ok(done) => done
         .Err(why) => return v.show_toast("Not pasted: $why")
     }
@@ -100,7 +100,7 @@ fn BoardView.duplicate_selection(mut v: BoardView) needs { AppServices } {
     let ids = v.picked_ids()
     if ids.is_empty() { return }
     let before = v.board.clone()
-    let outcome = match move duplicate_cards(mut v.board, v.folder, v.home, ids) {
+    let outcome = match move duplicate_cards(mut v.board, v.folder, v.home, ids, v.manager.guard) {
         .Ok(done) => done
         .Err(why) => return v.show_toast("Not duplicated: $why")
     }
@@ -119,16 +119,9 @@ fn BoardView.keep_change(mut v: BoardView, before: model.Board) needs { AppServi
 
 /// Keeps the new cards and selects them.
 fn BoardView.take_in(mut v: BoardView, before: model.Board, outcome: PasteOutcome) needs { AppServices } {
-    v.mark_files(outcome.created_files)
     v.it.selected_cards = outcome.new_ids.clone()
     v.keep_change(before)
     v.tell_warnings(outcome.warnings)
-}
-
-/// Files that were just written for cards of this board. Taken for somebody else's, the pages among them would
-/// each get a second card.
-fn BoardView.mark_files(v: BoardView, files: [str]) needs { std.sys.Clock, std.sys.Fs } {
-    for path in files { if (try std.sys.Fs.read(path)) is .Ok(bytes) { v.manager.guard.mark_self_write(path, bytes) } }
 }
 
 fn BoardView.tell_warnings(mut v: BoardView, warnings: [str]) needs { mac.Sys, mac.Waker } {
@@ -148,7 +141,7 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
         return false
     }
     let before = v.board.clone()
-    let outcome = match move paste_clipboard_cards(mut v.board, v.folder, v.home, copied, .ExactDelta(0.0, 0.0)) {
+    let outcome = match move paste_clipboard_cards(mut v.board, v.folder, v.home, copied, .ExactDelta(0.0, 0.0), v.manager.guard) {
         .Ok(done) => done
         .Err(why) => {
             v.it.drop_drag()
@@ -156,8 +149,12 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
             return false
         }
     }
-    v.mark_files(outcome.created_files)
-    v.copy_files = outcome.created_files.clone()
+    v.copy_files.clear()
+    for i in 0..outcome.created_files.len() {
+        v.copy_files.push((outcome.created_files[i].clone(), outcome.created_hashes[i].clone()))
+        // The cards are saved when they are let go, whenever that is.
+        v.manager.guard.hold(outcome.created_files[i])
+    }
     v.it.drag_copies(outcome.new_ids, v.board, before)
     v.dirty = true
     v.publish_selection()
@@ -165,11 +162,25 @@ fn BoardView.drag_off_copies(mut v: BoardView) -> bool needs { AppServices } {
     true
 }
 
-/// Esc took the copies off the board again. Nothing else has their files yet.
-fn BoardView.drop_copies(mut v: BoardView) needs { std.sys.Fs } {
-    for path in v.copy_files { std.sys.Fs.remove(path) ?? () }
+/// Esc took the copies off the board again. A file that somebody has written to since then is theirs and stays.
+fn BoardView.drop_copies(mut v: BoardView) needs { AppServices } {
+    for (path, hash) in v.copy_files {
+        let now = (try std.sys.Fs.read_regular_bounded(path, MOST_PAGE)).ok()
+        if now is .Some(bytes) && watcher.sha256_hex(bytes) == hash {
+            std.sys.Fs.remove(path) ?? ()
+        } else if is_file(path) {
+            v.show_toast("${file_name(path) ?? path.clone()} stays in the folder: it was changed meanwhile")
+        }
+        v.manager.guard.forget(path)
+    }
     v.copy_files.clear()
     v.dirty = true
+}
+
+/// The copies stay where they were let go.
+fn BoardView.keep_copies(mut v: BoardView) needs { std.sys.Clock, std.sys.Fs } {
+    for (path, _) in v.copy_files { v.manager.guard.let_go(path) }
+    v.copy_files.clear()
 }
 
 // ---- as a picture

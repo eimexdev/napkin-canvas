@@ -32,7 +32,7 @@ test "the table of commands is consistent" {
             for id in a.alongside { assert ids.contains(id) || c.group(id).is_some() }
         }
     }
-    assert names.len() == 12
+    assert names.len() == 15
 }
 
 test "no arguments prints help" {
@@ -47,6 +47,7 @@ test "the app starts on the home screen and a bare command prints help" {
     assert !in_app_bundle("napkin")
     assert command_line([], bundled) == ["open"]
     assert command_line([], plain).is_empty()
+    assert command_line([], plain, true) == ["open"] && command_line(["mcp"], plain, true) == ["mcp"]
     // The same program run by an agent or a terminal does what it is told.
     assert command_line(["mcp", "--agent", "Claude"], bundled) == ["mcp", "--agent", "Claude"]
 }
@@ -203,6 +204,22 @@ test "api flags" {
     assert refused(["api"]) == .Some(.Missing)
 }
 
+test "the board of --dir is asked, and no other" {
+    let env = std.sys.EnvMap.from([("NAPKIN_BOARD", "other")])?
+    provide { std.sys.Env.Fixed(move env) } {
+        let there: Option<str> = .Some("b1")
+        let read = try { parse_args(["api", "board.get", "--dir", "/work/deck"], [])? } catch { stop => fail failure(stop.text) }
+        let .Api(inside) = read else { fail failure("unexpected") }
+        assert inside.board == .Some("other") && inside.board_at(there)? == there && inside.board_at(.None)? is .None
+        let plain = try { parse_args(["api", "board.get"], [])? } catch { stop => fail failure(stop.text) }
+        let .Api(outside) = plain else { fail failure("unexpected") }
+        assert outside.board_at(.None)? == .Some("other")
+        let both = try { parse_args(["api", "board.get", "--dir", "/work/deck", "--board", "other"], [])? } catch { stop => fail failure(stop.text) }
+        let .Api(torn) = both else { fail failure("unexpected") }
+        assert (try torn.board_at(there)) is .Err(_)
+    }
+}
+
 test "update flags" {
     let .Update(args) = typed(["update"])? else { fail failure("unexpected") }
     assert !args.check
@@ -210,6 +227,14 @@ test "update flags" {
     assert look.check
     assert refused(["update", "0.5.0"]) == .Some(.UnknownArgument)
     assert refused(["update", "--check=now"]) == .Some(.TooManyValues)
+}
+
+test "guide takes one topic or none" {
+    let .Guide(list) = typed(["guide"])? else { fail failure("unexpected") }
+    assert list.topic is .None
+    let .Guide(one) = typed(["guide", "review"])? else { fail failure("unexpected") }
+    assert one.topic == .Some("review")
+    assert refused(["guide", "review", "brief"]) == .Some(.UnknownArgument)
 }
 
 test "bench flags" {

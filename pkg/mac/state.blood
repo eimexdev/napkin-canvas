@@ -260,12 +260,15 @@ pub fn wake() needs { Waker } {
             Waker.wake_loop(Addr { raw: words[1] })
         }
     }
+    if std.os.target() is .Windows { Waker.nw_wake() }
 }
 
 /// Nanoseconds on a clock that never goes back and does not run while the machine sleeps.
 pub fn now_ns() -> u64 needs { Waker } {
     if std.os.target() is .MacOs {
         Waker.uptime(CLOCK_UPTIME_RAW)
+    } else if std.os.target() is .Windows {
+        std.perf.now_ns()
     } else {
         let t = TimeSpec { seconds: 0, nanos: 0 }
         let _ = Waker.clock(1, mut t)
@@ -277,7 +280,7 @@ pub fn now_ns() -> u64 needs { Waker } {
 
 /// Frames per second of the screen the window is on.
 pub fn refresh_rate() -> f64 needs { Sys } {
-    if std.os.target() is .MacOs { screen_rate() } else { Win.rate() }
+    if std.os.target() is .MacOs { screen_rate() } else if std.os.target() is .Windows { Kit.nw_rate() } else { Win.rate() }
 }
 
 priv fn screen_rate() -> f64 needs { Sys } {
@@ -349,7 +352,7 @@ pub fn on_tick(this: Obj, cmd: Sel, sender: Obj) needs { Sys } {
 }
 
 /// Asks for one `RedrawRequested`, at the pace of the display.
-pub fn request_redraw() needs { Sys } { if std.os.target() is .MacOs { ask_redraw() } else { Win.redraw() } }
+pub fn request_redraw() needs { Sys } { if std.os.target() is .MacOs { ask_redraw() } else if std.os.target() is .Windows { Kit.nw_redraw() } else { Win.redraw() } }
 
 fn ask_redraw() needs { Sys } {
     if with_shell({ s => s.window is .None || s.redraw_pending }) { return }

@@ -21,6 +21,16 @@ pub struct ServeArgs {
     allow_insecure_no_auth: bool = false
     allowed_origins: Vec<str> = []
     public_url: Option<str> = .None
+    background: bool = false
+    /// The command line, for the server that `--background` starts.
+    given: Vec<str> = []
+}
+
+pub struct StatusArgs { json: bool }
+
+pub struct StopArgs {
+    dir: Option<str>
+    all: bool
 }
 
 pub struct BoardsArgs {
@@ -32,6 +42,8 @@ pub struct BoardsArgs {
 
 pub struct McpArgs {
     url: str
+    /// Folder to serve, instead of a server at `url`.
+    dir: Option<str> = .None
     agent: Option<str>
     token: Option<str>
 }
@@ -85,9 +97,14 @@ pub struct ApiArgs {
     op: str
     body: Option<str>
     url: str
+    dir: Option<str> = .None
     project: str
+    /// Whether somebody named it, here or in `NAPKIN_PROJECT`.
+    project_given: bool = false
     /// The board, when it is not the one in front.
     board: Option<str>
+    /// Whether somebody typed it, as opposed to `NAPKIN_BOARD`.
+    board_typed: bool = false
     agent: Option<str>
     token: Option<str>
     fields: bool
@@ -100,6 +117,10 @@ pub struct BenchArgs {
     json: bool
 }
 
+pub struct GuideArgs {
+    topic: Option<str>
+}
+
 pub struct UpdateArgs {
     check: bool
 }
@@ -107,6 +128,8 @@ pub struct UpdateArgs {
 pub enum Request {
     Open(OpenArgs)
     Serve(ServeArgs)
+    Status(StatusArgs)
+    Stop(StopArgs)
     Boards(BoardsArgs)
     Mcp(McpArgs)
     Shot(ShotArgs)
@@ -115,6 +138,7 @@ pub enum Request {
     Patch(PatchArgs)
     Api(ApiArgs)
     Bench(BenchArgs)
+    Guide(GuideArgs)
     Update(UpdateArgs)
 }
 
@@ -156,14 +180,17 @@ fn request(name: str, m: Matches) -> Request {
             allow_insecure_no_auth: m.flag("allow-insecure-no-auth"),
             allowed_origins: m.values("allowed-origin"),
             public_url: m.value("public-url"),
+            background: m.flag("background"),
         })
+        "status" => .Status(StatusArgs { json: m.flag("json") })
+        "stop" => .Stop(StopArgs { dir: m.value("dir"), all: m.flag("all") })
         "boards" => .Boards(BoardsArgs {
             scan: m.value("scan"),
             forget: m.value("forget"),
             prune: m.flag("prune"),
             json: m.flag("json"),
         })
-        "mcp" => .Mcp(McpArgs { url: text(m, "url"), agent: m.value("agent"), token: m.value("token") })
+        "mcp" => .Mcp(McpArgs { url: text(m, "url"), dir: m.value("dir"), agent: m.value("agent"), token: m.value("token") })
         "shot" => .Shot(ShotArgs {
             file: text(m, "file"),
             out: m.value("out"),
@@ -215,12 +242,16 @@ fn request(name: str, m: Matches) -> Request {
             op: text(m, "op"),
             body: m.value("body"),
             url: text(m, "url"),
+            dir: m.value("dir"),
             project: text(m, "project"),
+            project_given: m.given("project"),
             board: m.value("board"),
+            board_typed: m.typed("board"),
             agent: m.value("agent"),
             token: m.value("token"),
             fields: m.flag("fields"),
         })
+        "guide" => .Guide(GuideArgs { topic: m.value("topic") })
         "update" => .Update(UpdateArgs { check: m.flag("check") })
         _ => .Bench(BenchArgs {
             deck: text(m, "deck"),
@@ -234,7 +265,13 @@ fn request(name: str, m: Matches) -> Request {
 /// Reads a command line without the program's own name.
 pub fn parse_args(args: Vec<str>, broken: Vec<str>) -> Request needs { std.sys.Env } fails { Stop } {
     let chosen = parse(program(), args, broken)?
-    request(chosen.name, chosen.matches)
+    let wanted = request(chosen.name, chosen.matches)
+    if wanted is .Serve(a) {
+        let whole = a.clone()
+        whole.given = args.clone()
+        return .Serve(whole)
+    }
+    wanted
 }
 
 /// Whether text for descriptor `fd` is coloured: what `NO_COLOR`, `CLICOLOR_FORCE` and `CLICOLOR`
